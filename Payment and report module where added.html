@@ -1,0 +1,3263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartEV Charge – EV Charging Station Management & Demand Forecasting System</title>
+  <script>document.documentElement.classList.add('js');</script>
+  <style>
+    :root {
+      --navy-950: #050d1a;
+      --navy-900: #081529;
+      --navy-800: #0c2038;
+      --navy-700: #12304f;
+      --blue-600: #0284c7;
+      --blue-700: #0369a1;
+      --cyan-400: #22d3ee;
+      --cyan-300: #67e8f9;
+      --teal-500: #14b8a6;
+      --teal-600: #0d9488;
+      --green: #10b981;
+      --ease-out: cubic-bezier(.22, 1, .36, 1);
+      --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      background:
+        radial-gradient(900px 500px at 85% -10%, rgba(34, 211, 238, 0.14), transparent 60%),
+        radial-gradient(800px 500px at -10% 30%, rgba(20, 184, 166, 0.10), transparent 60%),
+        #eef4f9;
+      background-attachment: fixed;
+      color: #1e293b;
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .js body:not(.loaded) { overflow: hidden; }
+
+    /* =========================================================
+       PAGE LOADER & SCROLL PROGRESS
+    ========================================================= */
+    .page-loader { display: none; }
+    .js .page-loader {
+      position: fixed; inset: 0; z-index: 3000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.3rem;
+      background: radial-gradient(circle at 50% 40%, var(--navy-700), var(--navy-950) 70%);
+      transition: opacity .6s ease, visibility .6s;
+    }
+    .page-loader.hide { opacity: 0; visibility: hidden; }
+    .loader-core { position: relative; width: 88px; height: 88px; display: grid; place-items: center; }
+    .loader-ring {
+      position: absolute; inset: 0; border-radius: 50%;
+      border: 3px solid rgba(34, 211, 238, 0.15);
+      border-top-color: var(--cyan-400);
+      border-right-color: var(--teal-500);
+      animation: spin 1s linear infinite;
+      box-shadow: 0 0 24px rgba(34, 211, 238, 0.25);
+    }
+    .loader-bolt { font-size: 2.2rem; animation: boltPulse 1.4s ease-in-out infinite; }
+    .loader-text { color: #94a3b8; font-size: .85rem; letter-spacing: 1.5px; text-transform: uppercase; }
+    .loader-bar { width: 190px; height: 4px; background: rgba(255,255,255,.1); border-radius: 4px; overflow: hidden; }
+    .loader-bar i {
+      display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left;
+      background: linear-gradient(90deg, #0ea5e9, var(--cyan-400), var(--teal-500));
+      animation: loadBar 1s ease-out forwards;
+    }
+    .scroll-progress {
+      position: fixed; top: 0; left: 0; width: 100%; height: 3px; z-index: 950;
+      background: linear-gradient(90deg, #0ea5e9, var(--cyan-400), var(--teal-500));
+      transform: scaleX(0); transform-origin: left; pointer-events: none;
+      box-shadow: 0 0 10px rgba(34, 211, 238, .7);
+    }
+
+    /* =========================================================
+       NAVBAR
+    ========================================================= */
+    .navbar {
+      position: sticky; top: 0; z-index: 900;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem;
+      background: linear-gradient(135deg, var(--navy-950), var(--navy-800));
+      padding: 1rem 2rem;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+      border-bottom: 1px solid rgba(34, 211, 238, .15);
+      transition: padding .35s var(--ease-out), box-shadow .35s ease;
+    }
+    .navbar.scrolled { padding: .65rem 2rem; box-shadow: 0 10px 28px rgba(5, 13, 26, .4); }
+    .navbar .logo {
+      display: flex; align-items: center; gap: .5rem;
+      color: var(--cyan-400); font-weight: 800; font-size: 1.3rem; letter-spacing: -0.5px;
+      text-shadow: 0 0 18px rgba(34, 211, 238, .45);
+      cursor: pointer; user-select: none;
+    }
+    .logo-bolt { display: inline-block; animation: boltPulse 2.6s ease-in-out infinite; }
+    .nav-controls { display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap; }
+    .role-indicator { color: #94a3b8; font-size: 0.88rem; display: flex; align-items: center; gap: 0.35rem; }
+    .role-badge {
+      display: inline-block;
+      background: var(--blue-600); color: #fff; padding: 0.22rem 0.65rem; border-radius: 4px;
+      font-weight: 700; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px;
+      transition: background-color .4s ease, box-shadow .4s ease;
+    }
+    .role-badge.is-admin { background: var(--teal-600); box-shadow: 0 0 14px rgba(20, 184, 166, .6); }
+    .role-badge.is-guest { background: #475569; }
+    .role-badge.bump { animation: badgePop .55s var(--ease-spring); }
+
+    .container { max-width: 1240px; margin: 1.75rem auto 3rem; padding: 0 1rem; width: 100%; flex: 1; }
+
+    /* =========================================================
+       CARDS & DESIGN SYSTEM
+    ========================================================= */
+    .card {
+      position: relative; overflow: hidden;
+      background: #ffffff; border-radius: 12px; padding: 1.5rem;
+      box-shadow: 0 4px 6px -1px rgba(5, 13, 26, 0.06), 0 2px 4px -2px rgba(5, 13, 26, 0.06);
+      margin-bottom: 1.75rem; border: 1px solid #dbe7f0;
+      transition: transform .35s var(--ease-out), box-shadow .35s ease, border-color .35s ease;
+    }
+    .card::after {
+      content: ""; position: absolute; left: 0; top: 0; width: 100%; height: 3px;
+      background: linear-gradient(90deg, #0ea5e9, var(--cyan-400), var(--teal-500));
+      transform: scaleX(0); transform-origin: left; transition: transform .5s var(--ease-out);
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 16px 36px -14px rgba(3, 105, 161, .22), 0 4px 10px -4px rgba(5, 13, 26, .08);
+      border-color: #a5e8f5;
+    }
+    .card:hover::after { transform: scaleX(1); }
+    .card h2 { position: relative; font-size: 1.25rem; color: var(--navy-800); margin-bottom: 0.35rem; font-weight: 700; }
+    .card-subtitle { font-size: 0.85rem; color: #64748b; margin-bottom: 1.25rem; }
+
+    /* Sub-nav pills */
+    .nav-tabs {
+      display: flex; gap: 0.5rem; border-bottom: 1px solid #dbe7f0; padding-bottom: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap;
+    }
+    .tab-btn {
+      padding: 0.5rem 1rem; border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+      background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; transition: all .25s ease;
+      display: inline-flex; align-items: center; gap: 0.4rem;
+    }
+    .tab-btn:hover { background: #e2e8f0; color: var(--navy-900); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #0284c7, #0891b2); color: #fff; border-color: transparent;
+      box-shadow: 0 4px 12px rgba(2, 132, 199, .3);
+    }
+
+    /* HERO CARD */
+    .hero-card {
+      position: relative; overflow: hidden;
+      background: linear-gradient(120deg, #0b3a63, #0369a1, #0f766e, #0b3a63);
+      background-size: 300% 300%;
+      color: white; border-radius: 14px; padding: 2rem 2.2rem; margin-bottom: 2rem;
+      box-shadow: 0 16px 40px -16px rgba(3, 105, 161, .6);
+      animation: gradientShift 16s ease infinite;
+    }
+    .hero-content { position: relative; z-index: 2; }
+    .hero-card h1 { font-size: 1.85rem; font-weight: 800; margin-bottom: 0.4rem; letter-spacing: -0.4px; }
+    .hero-card p { color: #d6f4f8; max-width: 820px; font-size: 0.95rem; }
+    .live-pill {
+      display: inline-flex; align-items: center; gap: .5rem; margin-bottom: .8rem;
+      background: rgba(5, 13, 26, .35); border: 1px solid rgba(103, 232, 249, .35);
+      padding: .25rem .75rem; border-radius: 999px; font-size: .75rem; font-weight: 600; letter-spacing: .4px;
+    }
+    .live-pill i {
+      width: 8px; height: 8px; border-radius: 50%; background: #4ade80;
+      animation: dotPing 1.6s ease-out infinite; color: #4ade80;
+    }
+    .hero-fx { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+    .energy-lines { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .75; }
+    .e-line {
+      fill: none; stroke: url(#lineGrad); stroke-width: 2; vector-effect: non-scaling-stroke;
+      stroke-dasharray: 150 450; animation: lineFlow 7s linear infinite;
+      filter: drop-shadow(0 0 4px rgba(34, 211, 238, .8));
+    }
+    .e-line.l2 { animation-duration: 9s; animation-delay: -3s; opacity: .7; }
+    .e-line.l3 { animation-duration: 11s; animation-delay: -6s; opacity: .55; }
+    .hero-particles span {
+      position: absolute; bottom: -10px; left: var(--x); width: var(--s); height: var(--s);
+      border-radius: 50%; background: rgba(165, 243, 252, .9);
+      box-shadow: 0 0 8px rgba(34, 211, 238, .9);
+      opacity: 0; animation: floatUp var(--dur) linear var(--delay) infinite;
+    }
+
+    /* =========================================================
+       METRICS GRID
+    ========================================================= */
+    .grid-metrics {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 1rem; margin-bottom: 1.75rem;
+    }
+    .grid-metrics .card { margin-bottom: 0; }
+    .metric { text-align: center; }
+    .metric h3 {
+      font-size: 0.78rem; color: #64748b; text-transform: uppercase; margin-bottom: 0.35rem; letter-spacing: 0.6px; font-weight: 700;
+    }
+    .metric-value {
+      display: inline-block; font-size: 1.75rem; font-weight: 800; color: var(--navy-800);
+      font-variant-numeric: tabular-nums;
+    }
+    .metric-sub { font-size: 0.75rem; color: #64748b; margin-top: 0.2rem; }
+    .status-available { color: #10b981; animation: glowGreen 3s ease-in-out infinite; }
+    .status-busy { color: #f97316; animation: glowOrange 3s ease-in-out infinite; }
+    .glow-cyan { color: var(--blue-600); animation: glowCyan 3.2s ease-in-out infinite; }
+    .glow-teal { color: var(--teal-600); animation: glowTeal 3.4s ease-in-out infinite; }
+
+    /* =========================================================
+       TABLES & BADGES
+    ========================================================= */
+    .table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; min-width: 600px; }
+    th, td { padding: 0.75rem 1rem; border-bottom: 1px solid #e2e8f0; font-size: 0.88rem; text-align: left; }
+    th { background-color: #f4f9fc; color: #475569; font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.4px; }
+    tbody tr { transition: background-color .2s ease; }
+    tbody tr:hover { background-color: #f0f9ff; }
+    .station-table td:first-child { border-left: 3px solid transparent; transition: border-color .3s ease; }
+    .station-table tr[data-status="Available"] td:first-child { border-left-color: #10b981; }
+    .station-table tr[data-status="Occupied"] td:first-child { border-left-color: #f97316; }
+    .station-table tr[data-status="Maintenance"] td:first-child { border-left-color: #ef4444; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: .4rem;
+      padding: 0.22rem 0.65rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 700;
+      transition: all .3s ease;
+    }
+    .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+    .badge-success { background: #dcfce7; color: #15803d; }
+    .badge-danger { background: #fee2e2; color: #b91c1c; }
+    .badge-warning { background: #fef3c7; color: #b45309; }
+    .badge-info { background: #e0f2fe; color: #0369a1; }
+    .badge-secondary { background: #f1f5f9; color: #475569; }
+    .badge-success::before { animation: dotPing 1.8s ease-out infinite; }
+
+    /* =========================================================
+       FORMS & BUTTONS
+    ========================================================= */
+    .form-layout { display: flex; flex-direction: column; gap: 1rem; }
+    .form-group { display: flex; flex-direction: column; gap: 0.35rem; }
+    .form-group label {
+      font-size: 0.85rem; font-weight: 600; color: #475569;
+      transition: color .25s ease, transform .25s var(--ease-out);
+    }
+    .form-group:focus-within label { color: var(--blue-600); transform: translateX(2px); }
+    .form-group input, .form-group select, .form-group textarea {
+      padding: 0.65rem 0.85rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem; outline: none;
+      background: #fff; color: #0f172a;
+      transition: border-color .25s ease, box-shadow .3s ease, background-color .25s ease;
+    }
+    .form-group input:hover, .form-group select:hover { border-color: #94d6e8; }
+    .form-group input:focus, .form-group select:focus {
+      border-color: var(--cyan-400);
+      box-shadow: 0 0 0 4px rgba(34, 211, 238, .18), 0 8px 16px -10px rgba(2, 132, 199, .5);
+      background: #fcfeff;
+    }
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+
+    .btn {
+      position: relative; overflow: hidden;
+      padding: 0.65rem 1.25rem; border-radius: 6px; font-weight: 600; border: none; cursor: pointer; font-size: 0.88rem;
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+      transition: transform .25s var(--ease-out), box-shadow .3s ease, background-color .25s ease, opacity .25s ease;
+    }
+    .btn:hover { transform: translateY(-2px); box-shadow: 0 10px 20px -8px rgba(2, 132, 199, .55); }
+    .btn:active { transform: translateY(0) scale(.97); box-shadow: 0 2px 6px -2px rgba(2, 132, 199, .5); }
+    .btn-primary { background: linear-gradient(135deg, #0284c7, #0891b2); color: #ffffff; }
+    .btn-primary:hover { background: linear-gradient(135deg, #0369a1, #0e7490); }
+    .btn-secondary { background-color: #1e3a56; color: #ffffff; }
+    .btn-secondary:hover { background-color: #12304f; box-shadow: 0 10px 20px -8px rgba(5, 13, 26, .6); }
+    .btn-outline { background: transparent; border: 1px solid #cbd5e1; color: #334155; }
+    .btn-outline:hover { background: #f8fafc; border-color: #94a3b8; }
+    .btn-danger { background-color: #ef4444; color: #ffffff; padding: 0.4rem 0.75rem; font-size: 0.8rem; }
+    .btn-danger:hover { box-shadow: 0 8px 16px -8px rgba(239, 68, 68, .7); }
+    .btn-action { background-color: var(--teal-600); color: #ffffff; padding: 0.4rem 0.75rem; font-size: 0.8rem; }
+    .btn-action:hover { box-shadow: 0 8px 16px -8px rgba(13, 148, 136, .7); }
+    .btn-pay { background: linear-gradient(135deg, #10b981, #0d9488); color: white; padding: 0.4rem 0.75rem; font-size: 0.8rem; }
+    .btn-pay:hover { box-shadow: 0 8px 16px -8px rgba(16, 185, 129, .7); }
+    .ripple {
+      position: absolute; border-radius: 50%; background: rgba(255,255,255,.45);
+      transform: scale(0); animation: rippleOut .6s ease-out; pointer-events: none;
+    }
+
+    /* Portal Grid */
+    .portal-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;
+    }
+    .portal-card {
+      border: 1px solid #dbe7f0; border-radius: 14px; padding: 2rem; background: #ffffff;
+      display: flex; flex-direction: column; justify-content: space-between;
+      transition: transform .35s var(--ease-out), box-shadow .35s ease, border-color .35s ease;
+      position: relative; overflow: hidden;
+    }
+    .portal-card::after {
+      content: ""; position: absolute; left: 0; top: 0; width: 100%; height: 4px;
+      background: linear-gradient(90deg, #0ea5e9, var(--cyan-400), var(--teal-500));
+      transform: scaleX(0); transform-origin: left; transition: transform .5s var(--ease-out);
+    }
+    .portal-card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 20px 40px -15px rgba(2, 132, 199, .25);
+      border-color: #7dd3fc;
+    }
+    .portal-card:hover::after { transform: scaleX(1); }
+    .portal-icon {
+      width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center;
+      font-size: 1.6rem; margin-bottom: 1.2rem;
+      background: #e0f2fe; color: var(--blue-600); border: 1px solid #bae6fd;
+    }
+    .portal-icon.teal-icon { background: #ccfbf1; color: var(--teal-600); border-color: #99f6e4; }
+    .portal-card h3 { font-size: 1.3rem; color: var(--navy-800); margin-bottom: 0.5rem; font-weight: 800; }
+    .portal-card p { font-size: 0.88rem; color: #64748b; line-height: 1.55; margin-bottom: 1.5rem; }
+    .feature-list { list-style: none; margin-bottom: 1.5rem; font-size: 0.84rem; color: #475569; }
+    .feature-list li { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.45rem; }
+    .feature-list li::before { content: "✓"; color: var(--teal-600); font-weight: 800; }
+
+    /* =========================================================
+       PAYMENT MODULE STYLES
+    ========================================================= */
+    .payment-method-selector {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.75rem; margin: 1rem 0;
+    }
+    .method-choice {
+      border: 2px solid #e2e8f0; border-radius: 8px; padding: 0.85rem 0.5rem; text-align: center; cursor: pointer;
+      background: #f8fafc; transition: all 0.25s ease;
+    }
+    .method-choice:hover { border-color: var(--blue-600); background: #f0f9ff; }
+    .method-choice.active {
+      border-color: var(--cyan-400); background: #ecfeff; box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.4);
+    }
+    .method-choice .icon { font-size: 1.6rem; display: block; margin-bottom: 0.3rem; }
+    .method-choice .name { font-size: 0.82rem; font-weight: 700; color: var(--navy-800); }
+
+    .payment-box {
+      border: 1px solid #dbe7f0; border-radius: 10px; padding: 1.25rem; background: #ffffff; margin-top: 1rem;
+    }
+    .qr-container {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1rem;
+      background: #f8fafc; border-radius: 8px; border: 1px dashed #cbd5e1;
+    }
+    .simulated-qr {
+      width: 150px; height: 150px; background: #fff; border: 4px solid var(--navy-800); border-radius: 8px;
+      display: grid; place-items: center; position: relative; margin-bottom: 0.6rem;
+      background-image: 
+        radial-gradient(#0c2038 25%, transparent 25%),
+        radial-gradient(#0c2038 25%, transparent 25%);
+      background-position: 0 0, 8px 8px;
+      background-size: 16px 16px;
+    }
+    .simulated-qr .qr-center {
+      background: white; padding: 6px; border-radius: 6px; font-size: 1.2rem; font-weight: 900; color: var(--blue-600);
+      border: 2px solid var(--cyan-400); box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+
+    /* RECEIPT STYLES */
+    .receipt-container {
+      background: #ffffff; border: 2px dashed #94a3b8; border-radius: 12px; padding: 1.8rem;
+      box-shadow: 0 8px 24px -10px rgba(0,0,0,0.12); position: relative; max-width: 480px; margin: 0 auto;
+    }
+    .receipt-header { text-align: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 1rem; margin-bottom: 1rem; }
+    .receipt-header h3 { font-size: 1.3rem; color: var(--navy-900); font-weight: 800; }
+    .receipt-meta { display: flex; justify-content: space-between; font-size: 0.8rem; color: #64748b; margin-top: 0.35rem; }
+    .receipt-items { width: 100%; margin: 1rem 0; }
+    .receipt-row { display: flex; justify-content: space-between; font-size: 0.88rem; padding: 0.35rem 0; border-bottom: 1px dotted #e2e8f0; }
+    .receipt-row.total-row {
+      border-top: 2px solid #0f172a; border-bottom: 2px solid #0f172a; font-weight: 800; font-size: 1.05rem;
+      padding: 0.6rem 0; margin-top: 0.5rem; color: var(--navy-950);
+    }
+    .receipt-badge {
+      display: inline-block; padding: 0.3rem 0.8rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.5px;
+    }
+
+    /* =========================================================
+       REPORTING & ANALYTICS STYLES
+    ========================================================= */
+    .analytics-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.5rem; margin-bottom: 1.75rem;
+    }
+    .chart-card {
+      background: #ffffff; border: 1px solid #dbe7f0; border-radius: 12px; padding: 1.25rem;
+    }
+    .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    .chart-header h3 { font-size: 0.95rem; color: var(--navy-800); font-weight: 700; }
+    .chart-wrap { position: relative; width: 100%; height: 240px; display: flex; align-items: center; justify-content: center; }
+    .svg-chart { width: 100%; height: 100%; overflow: visible; }
+    .utilization-bar-container { margin-bottom: 0.85rem; }
+    .utilization-meta { display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 600; margin-bottom: 0.25rem; }
+    .util-track { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .util-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan-400), var(--teal-500)); transition: width 0.8s ease; }
+
+    /* FILTER BAR */
+    .filter-bar {
+      display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; padding: 1rem;
+      background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0; margin-bottom: 1.25rem;
+    }
+    .filter-bar input, .filter-bar select {
+      padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; background: white;
+    }
+
+    /* FORECAST CHART */
+    .forecast-chart {
+      display: flex; justify-content: space-around; align-items: flex-end; height: 175px;
+      border-bottom: 2px solid #cbd5e1; padding-top: 1rem; margin-top: 1.4rem;
+      background: repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 1px), rgba(148,163,184,.15) calc(25% - 1px), rgba(148,163,184,.15) 25%);
+    }
+    .chart-col { display: flex; flex-direction: column; align-items: center; width: 12%; height: 100%; justify-content: flex-end; gap: 0.5rem; }
+    .bar {
+      position: relative; width: 100%; background: linear-gradient(180deg, #38bdf8, #0284c7);
+      border-radius: 6px 6px 0 0; transition: filter .3s ease;
+    }
+    .bar.high-load { background: linear-gradient(180deg, #fb7185, #e11d48); animation: peakGlow 2.4s ease-in-out infinite; }
+    .bar:hover { filter: brightness(1.15); }
+    .bar::after {
+      content: attr(data-val); position: absolute; bottom: calc(100% + 6px); left: 50%;
+      transform: translateX(-50%) translateY(4px);
+      background: var(--navy-800); color: #e0f2fe; font-size: .7rem; padding: .2rem .5rem; border-radius: 4px;
+      white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .25s ease;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    }
+    .bar:hover::after { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .chart-col span { font-size: 0.75rem; color: #64748b; text-align: center; font-weight: 600; }
+
+    /* SUMMARY BOX */
+    .summary-box {
+      background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 1rem;
+      font-size: 0.88rem; color: #334155; margin-top: 0.75rem;
+    }
+    .summary-row { display: flex; justify-content: space-between; margin-bottom: 0.4rem; }
+    .summary-row.total {
+      border-top: 1px solid #cbd5e1; padding-top: 0.4rem; font-weight: 700; color: var(--navy-800); font-size: 0.95rem;
+    }
+
+    /* MODAL & TOAST */
+    .modal-overlay {
+      display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(5, 13, 26, 0.65); align-items: center; justify-content: center; z-index: 1200;
+      opacity: 0; transition: opacity .3s ease, backdrop-filter .3s ease; padding: 1rem; overflow-y: auto;
+    }
+    .modal-overlay.open { opacity: 1; backdrop-filter: blur(4px); }
+    .modal-box {
+      background: #ffffff; padding: 2rem; border-radius: 12px; width: 100%; max-width: 520px;
+      border-top: 4px solid var(--cyan-400);
+      box-shadow: 0 30px 60px -20px rgba(0,0,0,.6);
+      opacity: 0; transform: translateY(26px) scale(.94);
+      transition: transform .45s var(--ease-spring), opacity .3s ease;
+      position: relative; max-height: 90vh; overflow-y: auto;
+    }
+    .modal-box.modal-lg { max-width: 760px; }
+    .modal-overlay.open .modal-box { opacity: 1; transform: none; }
+    .modal-close-btn {
+      position: absolute; top: 1rem; right: 1rem; background: none; border: none; font-size: 1.3rem;
+      color: #64748b; cursor: pointer; line-height: 1;
+    }
+    .modal-close-btn:hover { color: #0f172a; }
+
+    .toast {
+      position: fixed; top: 78px; right: 18px; z-index: 2500;
+      display: flex; align-items: center; gap: .7rem;
+      min-width: 260px; max-width: min(420px, calc(100vw - 36px));
+      padding: .85rem 1.1rem; margin: 0; border-radius: 10px; font-weight: 500; overflow: hidden;
+      box-shadow: 0 14px 34px -10px rgba(5, 13, 26, .45);
+      opacity: 0; visibility: hidden; transform: translateX(40px) scale(.96);
+      transition: opacity .35s ease, transform .45s var(--ease-spring), visibility 0s .45s;
+    }
+    .toast.show {
+      opacity: 1; visibility: visible; transform: none;
+      transition: opacity .35s ease, transform .45s var(--ease-spring), visibility 0s;
+    }
+    .toast-icon {
+      flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+      font-weight: 800; font-size: .85rem; color: #fff;
+    }
+    .alert-success { background-color: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
+    .alert-danger { background-color: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .alert-info { background-color: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
+    .alert-success .toast-icon { background: #10b981; }
+    .alert-danger .toast-icon { background: #ef4444; }
+    .alert-info .toast-icon { background: #0284c7; }
+    .toast-bar {
+      position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
+      transform-origin: left; background: currentColor; opacity: .35;
+    }
+    .toast.show .toast-bar { animation: toastBar 4s linear forwards; }
+
+    /* Processing animation */
+    .processing-pulse {
+      display: inline-block; width: 16px; height: 16px; border: 3px solid rgba(2, 132, 199, 0.2);
+      border-top-color: var(--blue-600); border-radius: 50%; animation: spin 0.8s linear infinite;
+      vertical-align: -2px; margin-right: 6px;
+    }
+
+    /* KEYFRAMES */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes boltPulse {
+      0%,100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(34,211,238,0)); }
+      50% { transform: scale(1.18); filter: drop-shadow(0 0 10px rgba(34,211,238,.9)); }
+    }
+    @keyframes loadBar { to { transform: scaleX(1); } }
+    @keyframes gradientShift {
+      0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; }
+    }
+    @keyframes lineFlow { to { stroke-dashoffset: -600; } }
+    @keyframes floatUp {
+      0% { transform: translate3d(0, 0, 0); opacity: 0; }
+      15% { opacity: .9; }
+      85% { opacity: .5; }
+      100% { transform: translate3d(var(--drift, 20px), -280px, 0); opacity: 0; }
+    }
+    @keyframes dotPing { 0% { box-shadow: 0 0 0 0 currentColor; } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+    @keyframes glowGreen { 0%,100% { text-shadow: 0 0 0 rgba(16,185,129,0); } 50% { text-shadow: 0 0 16px rgba(16,185,129,.55); } }
+    @keyframes glowOrange { 0%,100% { text-shadow: 0 0 0 rgba(249,115,22,0); } 50% { text-shadow: 0 0 16px rgba(249,115,22,.5); } }
+    @keyframes glowCyan { 0%,100% { text-shadow: 0 0 0 rgba(2,132,199,0); } 50% { text-shadow: 0 0 16px rgba(34,211,238,.55); } }
+    @keyframes glowTeal { 0%,100% { text-shadow: 0 0 0 rgba(20,184,166,0); } 50% { text-shadow: 0 0 16px rgba(20,184,166,.5); } }
+    @keyframes badgePop { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
+    @keyframes toastBar { to { transform: scaleX(0); } }
+    @keyframes peakGlow { 0%,100% { box-shadow: 0 0 0 rgba(244,63,94,0); } 50% { box-shadow: 0 0 14px rgba(244,63,94,.75); } }
+    @keyframes rippleOut { to { transform: scale(1); opacity: 0; } }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); } 20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(4px); }
+    }
+
+    .app-view { display: none; }
+    .app-view.active { display: block; animation: fadeIn .35s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+    /* Print styles */
+    @media print {
+      body * { visibility: hidden; }
+      #printableReceiptArea, #printableReceiptArea * { visibility: visible; }
+      #printableReceiptArea { position: absolute; left: 0; top: 0; width: 100%; border: none; box-shadow: none; }
+      .no-print { display: none !important; }
+    }
+
+    @media (max-width: 860px) {
+      .navbar { padding: .75rem 1rem; }
+      .hero-card { padding: 1.5rem; }
+      .hero-card h1 { font-size: 1.45rem; }
+      .grid-metrics { grid-template-columns: repeat(2, 1fr); gap: 0.8rem; }
+      .container { margin-top: 1.2rem; }
+      .analytics-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PAGE LOADER -->
+  <div class="page-loader" id="pageLoader" aria-hidden="true">
+    <div class="loader-core"><div class="loader-ring"></div><div class="loader-bolt">⚡</div></div>
+    <div class="loader-text">SmartEV Charge System (India Grid)</div>
+    <div class="loader-bar"><i></i></div>
+  </div>
+  <div class="scroll-progress" id="scrollProgress"></div>
+
+  <!-- NAVBAR -->
+  <header class="navbar" id="mainNav">
+    <div class="logo" onclick="switchView('welcomeView')">
+      <span class="logo-bolt">⚡</span> SmartEV Charge
+    </div>
+    <div class="nav-controls">
+      <span class="role-indicator">Role: <span id="currentRoleBadge" class="role-badge is-guest">Guest</span></span>
+      <div id="navActionGroup">
+        <button id="authBtn" class="btn btn-secondary" onclick="openAdminModal()">Admin Login</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="statusAlert" class="alert alert-success toast" role="status" aria-live="polite"></div>
+
+  <!-- MAIN CONTAINER -->
+  <main class="container">
+
+    <!-- HERO SECTION -->
+    <section class="hero-card">
+      <div class="hero-fx" aria-hidden="true">
+        <svg class="energy-lines" viewBox="0 0 1200 160" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#22d3ee" stop-opacity="0" />
+              <stop offset="0.5" stop-color="#67e8f9" stop-opacity="0.95" />
+              <stop offset="1" stop-color="#14b8a6" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <path class="e-line l1" pathLength="600" d="M0 120 C 200 50, 380 170, 600 95 S 1000 30, 1200 90" />
+          <path class="e-line l2" pathLength="600" d="M0 60 C 180 130, 420 20, 650 80 S 1020 150, 1200 50" />
+          <path class="e-line l3" pathLength="600" d="M0 140 C 260 100, 440 150, 700 120 S 1050 80, 1200 130" />
+        </svg>
+        <div class="hero-particles" id="heroParticles"></div>
+      </div>
+      <div class="hero-content">
+        <span class="live-pill"><i></i> National EV Grid Active · Realtime Telemetry</span>
+        <h1>EV Charging Station Management & Demand Forecasting</h1>
+        <p>Intelligent autonomous slot reservation, UPI payment gateway simulation, tariff monitoring (₹/kWh), and real-time load analytics.</p>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         VIEW 1: WELCOME & PORTAL SELECTOR
+    ========================================================================= -->
+    <div id="welcomeView" class="app-view active">
+      <div class="portal-grid">
+        <!-- EV Driver Portal -->
+        <div class="portal-card">
+          <div>
+            <div class="portal-icon">🚗</div>
+            <h3>EV Driver Portal</h3>
+                        <ul class="feature-list">
+</div>
+          <div style="display: flex; gap: 0.6rem;">
+            <button class="btn btn-primary" style="flex: 1;" onclick="showUserAuth('login')">Driver Login</button>
+            <button class="btn btn-secondary" style="flex: 1;" onclick="showUserAuth('register')">Register</button>
+          </div>
+        </div>
+
+        <!-- Admin Portal -->
+        <div class="portal-card">
+          <div>
+            <div class="portal-icon teal-icon">🛡️</div>
+            <h3>Station Administrator</h3>
+                      </div>
+          <button class="btn btn-primary" style="width: 100%;" onclick="openAdminModal()">Administrator Gateway</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =========================================================================
+         VIEW 2: USER AUTHENTICATION
+    ========================================================================= -->
+    <div id="userAuthView" class="app-view">
+      <div class="card" style="max-width: 520px; margin: 0 auto 2rem;">
+        <div class="nav-tabs">
+          <button class="tab-btn active" id="authLoginTab" onclick="switchAuthTab('login')">User Login</button>
+          <button class="tab-btn" id="authRegisterTab" onclick="switchAuthTab('register')">Create Account</button>
+        </div>
+
+        <!-- Login Form -->
+        <form id="userLoginForm" class="form-layout" onsubmit="handleUserLogin(event)">
+          <div class="form-group">
+            <label for="userLoginEmail">Email Address</label>
+            <input type="email" id="userLoginEmail" placeholder="driver@smartev.in" required />
+          </div>
+          <div class="form-group">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <label for="userLoginPass">Password</label>
+              <span style="font-size: 0.75rem; color: var(--blue-600); cursor: pointer;" onclick="togglePassword('userLoginPass', this)">Show</span>
+            </div>
+            <input type="password" id="userLoginPass" placeholder="••••••••" required />
+          </div>
+          <p style="font-size: 0.78rem; color: #64748b; background: #f8fafc; padding: 0.5rem; border-radius: 4px; border: 1px solid #e2e8f0;">
+            Demo credentials: <strong>user@smartev.in</strong> / <strong>user123</strong>
+          </p>
+          <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">Sign In to Dashboard</button>
+        </form>
+
+        <!-- Register Form -->
+        <form id="userRegisterForm" class="form-layout" style="display: none;" onsubmit="handleUserRegister(event)">
+          <div class="form-group">
+            <label for="regFullName">Full Name</label>
+            <input type="text" id="regFullName" placeholder="e.g., Rajesh Sharma" required />
+          </div>
+          <div class="form-group">
+            <label for="regEmail">Email Address</label>
+            <input type="email" id="regEmail" placeholder="e.g., rajesh@smartev.in" required />
+          </div>
+          <div class="form-group">
+            <label for="regPhone">Mobile Number (India)</label>
+            <input type="tel" id="regPhone" placeholder="e.g., +91 98765 43210" required />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="regPassword">Password</label>
+              <input type="password" id="regPassword" placeholder="Min. 6 characters" minlength="6" required />
+            </div>
+            <div class="form-group">
+              <label for="regConfirmPass">Confirm Password</label>
+              <input type="password" id="regConfirmPass" placeholder="Repeat password" required />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">Register New Account</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- =========================================================================
+         VIEW 3: USER DASHBOARD
+    ========================================================================= -->
+    <div id="userDashboardView" class="app-view">
+      <div class="card" style="padding: 1.25rem 1.5rem; margin-bottom: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+          <div>
+            <h2 id="userGreeting" style="margin: 0; font-size: 1.2rem;">Welcome, Driver</h2>
+            <span id="userEmailBadge" style="font-size: 0.82rem; color: #64748b;">user@smartev.in</span>
+          </div>
+          <div class="nav-tabs" style="margin: 0; border: none; padding: 0;">
+            <button class="tab-btn active" id="uTabDirectory" onclick="switchUserSubTab('directory')">Directory & Booking</button>
+            <button class="tab-btn" id="uTabBookings" onclick="switchUserSubTab('bookings')">My Bookings (<span id="myBookingsBadge">0</span>)</button>
+            <button class="tab-btn" id="uTabPayments" onclick="switchUserSubTab('payments')">Payment History (<span id="myPaymentsBadge">0</span>)</button>
+            <button class="tab-btn" id="uTabProfile" onclick="switchUserSubTab('profile')">Driver Profile</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- User Subtab 1: Directory & Booking -->
+      <div id="userDirectorySubtab">
+        <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 1.5rem;">
+          <!-- Directory -->
+          <section class="card">
+            <h2>Charging Stations Directory</h2>
+            <p class="card-subtitle">Locate active ports across Indian metropolitan corridors with live tariffs in ₹/kWh.</p>
+
+            <div style="display: flex; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap;">
+              <input type="text" id="userStationSearch" placeholder="Search station, city or ID..." style="flex: 2; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem;" oninput="renderUserStationDirectory()" />
+              <select id="userTypeFilter" style="flex: 1; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem;" onchange="renderUserStationDirectory()">
+                <option value="ALL">All Types</option>
+                <option value="Fast DC 50kW">Fast DC 50kW</option>
+                <option value="Fast DC 150kW">Fast DC 150kW</option>
+                <option value="Level 2 AC 22kW">Level 2 AC 22kW</option>
+              </select>
+            </div>
+
+            <div class="table-scroll">
+              <table class="station-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Location</th>
+                    <th>Type</th>
+                    <th>Tariff Rate</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="userStationTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Slot Booking Form -->
+          <section class="card">
+            <h2>Book a Charging Slot</h2>
+            <p class="card-subtitle">Reserve guaranteed energy transfer at the best tariff in Indian Rupees.</p>
+
+            <form class="form-layout" id="userBookingForm" onsubmit="handleUserBooking(event)">
+              <div class="form-group">
+                <label for="bookStationSelect">Select Station</label>
+                <select id="bookStationSelect" required onchange="updateBookingCalculation()"></select>
+              </div>
+
+              <div class="form-group">
+                <label for="bookVehicleModel">EV Vehicle Model</label>
+                <select id="bookVehicleModel" onchange="updateBookingCalculation()">
+                  <option value="Tata Nexon EV Max" data-cap="40.5">Tata Nexon EV Max (40.5 kWh)</option>
+                  <option value="MG ZS EV" data-cap="50.3">MG ZS EV (50.3 kWh)</option>
+                  <option value="Hyundai Ioniq 5" data-cap="72.6">Hyundai Ioniq 5 (72.6 kWh)</option>
+                  <option value="Mahindra XUV400" data-cap="39.4">Mahindra XUV400 (39.4 kWh)</option>
+                  <option value="BYD Atto 3" data-cap="60.5">BYD Atto 3 (60.5 kWh)</option>
+                  <option value="Kia EV6" data-cap="77.4">Kia EV6 AWD (77.4 kWh)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="bookPlateNumber">Vehicle Registration #</label>
+                <input type="text" id="bookPlateNumber" placeholder="e.g., DL-01-AB-1234" required style="text-transform: uppercase;" />
+              </div>
+
+              <div class="form-group">
+                <label for="bookDateTime">Reservation Date & Time</label>
+                <input type="datetime-local" id="bookDateTime" required onchange="updateBookingCalculation()" />
+              </div>
+
+              <div class="form-group">
+                <label for="bookChargeTarget">Target Battery Boost (%)</label>
+                <select id="bookChargeTarget" onchange="updateBookingCalculation()">
+                  <option value="20">Quick Top-Up (+20%)</option>
+                  <option value="40">Standard City Charge (+40%)</option>
+                  <option value="60" selected>Commute Ready (+60%)</option>
+                  <option value="80">Full Highway Charge (+80%)</option>
+                </select>
+              </div>
+
+              <!-- Live Cost & Duration Estimate in ₹ -->
+              <div class="summary-box">
+                <div class="summary-row">
+                  <span>Power Speed:</span>
+                  <span id="sumSpeed" style="font-weight: 600;">Fast DC 50kW</span>
+                </div>
+                <div class="summary-row">
+                  <span>Est. Energy Needed:</span>
+                  <span id="sumKwh" style="font-weight: 600; color: var(--navy-800);">24.3 kWh</span>
+                </div>
+                <div class="summary-row">
+                  <span>Est. Duration:</span>
+                  <span id="sumDuration" style="font-weight: 600; color: var(--blue-600);">33 mins</span>
+                </div>
+                <div class="summary-row total">
+                  <span>Estimated Total (₹):</span>
+                  <span id="sumCost" style="color: var(--teal-600); font-size: 1.1rem;">₹450.00</span>
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-primary" id="bookSubmitBtn" style="width: 100%; margin-top: 0.5rem;">
+                Proceed to Payment & Confirmation
+              </button>
+            </form>
+          </section>
+        </div>
+      </div>
+
+      <!-- User Subtab 2: My Bookings -->
+      <div id="userBookingsSubtab" style="display: none;">
+        <section class="card">
+          <h2>My Active & Past Bookings</h2>
+          <p class="card-subtitle">Manage scheduled charging sessions, check payment statuses, or trigger checkout for pending slots.</p>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Booking ID</th>
+                  <th>Station</th>
+                  <th>Vehicle & Reg</th>
+                  <th>Scheduled Time</th>
+                  <th>Est. Cost</th>
+                  <th>Slot Status</th>
+                  <th>Payment Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="userBookingsTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- User Subtab 3: Payment History (User Side Module) -->
+      <div id="userPaymentsSubtab" style="display: none;">
+        <section class="card">
+          <h2>Driver Payment & Billing History</h2>
+          <p class="card-subtitle">Complete ledger of electronic receipts, UPI transfers, card charges, and on-site cash settlements.</p>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Transaction ID</th>
+                  <th>Booking Ref</th>
+                  <th>Date & Time</th>
+                  <th>Station Node</th>
+                  <th>Amount</th>
+                  <th>Payment Mode</th>
+                  <th>Payment Status</th>
+                  <th>Invoice Slip</th>
+                </tr>
+              </thead>
+              <tbody id="userPaymentsTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- User Subtab 4: Driver Profile -->
+      <div id="userProfileSubtab" style="display: none;">
+        <section class="card" style="max-width: 600px; margin: 0 auto;">
+          <h2>Driver Profile & Vehicle Details</h2>
+          <p class="card-subtitle">Update your personal account credentials and preferred default electric vehicle.</p>
+
+          <form class="form-layout" id="userProfileForm" onsubmit="handleProfileUpdate(event)">
+            <div class="form-group">
+              <label for="profName">Full Name</label>
+              <input type="text" id="profName" required />
+            </div>
+            <div class="form-group">
+              <label for="profEmail">Registered Email</label>
+              <input type="email" id="profEmail" disabled style="background-color: #f1f5f9; cursor: not-allowed;" />
+            </div>
+            <div class="form-group">
+              <label for="profPhone">Mobile Number</label>
+              <input type="tel" id="profPhone" required />
+            </div>
+            <div class="form-group">
+              <label for="profVehicle">Default Vehicle Model</label>
+              <input type="text" id="profVehicle" placeholder="e.g. Tata Nexon EV Max" />
+            </div>
+            <button type="submit" class="btn btn-primary" style="margin-top: 0.5rem;">Save Profile Changes</button>
+          </form>
+        </section>
+      </div>
+    </div>
+
+    <!-- =========================================================================
+         VIEW 4: ADMIN DASHBOARD
+    ========================================================================= -->
+    <div id="adminDashboardView" class="app-view">
+      <!-- Admin Sub-Navigation -->
+      <div class="card" style="padding: 1.25rem 1.5rem; margin-bottom: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+          <div>
+            <h2 style="margin: 0; font-size: 1.2rem;">Administrator Control Console</h2>
+            <span style="font-size: 0.82rem; color: #64748b;">Centralized Grid Infrastructure, Revenue & Analytics Management</span>
+          </div>
+          <div class="nav-tabs" style="margin: 0; border: none; padding: 0;">
+            <button class="tab-btn active" id="admTabOverview" onclick="switchAdminSubTab('overview')">System Overview</button>
+            <button class="tab-btn" id="admTabStations" onclick="switchAdminSubTab('stations')">Station & Tariff (₹)</button>
+            <button class="tab-btn" id="admTabBookings" onclick="switchAdminSubTab('bookings')">User Reservations</button>
+            <button class="tab-btn" id="admTabPayments" onclick="switchAdminSubTab('payments')">Payment Management (₹)</button>
+            <button class="tab-btn" id="admTabReports" onclick="switchAdminSubTab('reports')">Reports & Analytics</button>
+            <button class="tab-btn" id="admTabForecasting" onclick="switchAdminSubTab('forecasting')">Demand Forecasting</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin Subtab 1: System Overview -->
+      <div id="adminOverviewSubtab">
+        <div class="grid-metrics">
+          <div class="card metric">
+            <h3>Total Stations</h3>
+            <p class="metric-value glow-cyan" id="admTotalStations">4</p>
+            <p class="metric-sub">Active Hardware Nodes</p>
+          </div>
+          <div class="card metric">
+            <h3>Available Chargers</h3>
+            <p class="metric-value status-available" id="admAvailStations">3 / 4</p>
+            <p class="metric-sub">Ready to Plug-In</p>
+          </div>
+          <div class="card metric">
+            <h3>Total Bookings</h3>
+            <p class="metric-value glow-teal" id="admTotalBookings">0</p>
+            <p class="metric-sub" id="admCompletedSub">0 Completed</p>
+          </div>
+          <div class="card metric">
+            <h3>Total Revenue</h3>
+            <p class="metric-value" style="color: #0284c7;" id="admTotalRevenue">₹0.00</p>
+            <p class="metric-sub">Net Realized (Paid)</p>
+          </div>
+          <div class="card metric">
+            <h3>Pending Payments</h3>
+            <p class="metric-value status-busy" id="admPendingRevenue">₹0.00</p>
+            <p class="metric-sub">Awaiting Checkout</p>
+          </div>
+        </div>
+
+        <section class="card">
+          <h2>Active Hardware Node Summary</h2>
+          <p class="card-subtitle">Real-time status of all fast and regular charging bays across Indian hubs.</p>
+          <div class="table-scroll">
+            <table class="station-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Location</th>
+                  <th>Connector Type</th>
+                  <th>Tariff Rate</th>
+                  <th>Operational Status</th>
+                  <th>Current Utilization</th>
+                </tr>
+              </thead>
+              <tbody id="adminSummaryTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Admin Subtab 2: Station & Tariff Management -->
+      <div id="adminStationsSubtab" style="display: none;">
+        <!-- Add Station Form -->
+        <section class="card" style="border-left: 4px solid var(--blue-600);">
+          <h2>Add New Charging Station</h2>
+          <p class="card-subtitle">Deploy a new charging unit to the city grid with hardware and billing parameters in Indian Rupees.</p>
+
+          <form class="form-layout" id="adminAddStationForm" onsubmit="handleAdminAddStation(event)">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="admStationId">Station ID</label>
+                <input type="text" id="admStationId" placeholder="e.g., CS-DEL-105" required />
+              </div>
+              <div class="form-group">
+                <label for="admStationLoc">Location / Bay Name</label>
+                <input type="text" id="admStationLoc" placeholder="e.g., Cyber City Hub Bay 4, Gurugram" required />
+              </div>
+              <div class="form-group">
+                <label for="admStationType">Charger Type & Speed</label>
+                <select id="admStationType">
+                  <option value="Fast DC 50kW">Fast DC 50kW (CCS2)</option>
+                  <option value="Fast DC 150kW">Fast DC 150kW (Ultra-Fast)</option>
+                  <option value="Level 2 AC 22kW">Level 2 AC 22kW (Type 2)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="admStationRate">Tariff Rate (₹/kWh)</label>
+                <input type="number" step="0.25" id="admStationRate" placeholder="e.g., 18.50" required />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="align-self: flex-start;">Deploy Station Node</button>
+          </form>
+        </section>
+
+        <!-- Existing Stations Management Table -->
+        <section class="card">
+          <h2>Manage Stations, Tariffs & Slots</h2>
+          <p class="card-subtitle">Edit station tariff (₹/kWh), toggle operational status, or decommission units.</p>
+          <div class="table-scroll">
+            <table class="station-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Location</th>
+                  <th>Type</th>
+                  <th>Tariff (₹/kWh)</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminFullStationTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Admin Subtab 3: User Reservations -->
+      <div id="adminBookingsSubtab" style="display: none;">
+        <section class="card">
+          <h2>Central Reservation Oversight</h2>
+          <p class="card-subtitle">Monitor and supervise all user-scheduled charging sessions across all deployed bays.</p>
+
+          <div style="margin-bottom: 1rem; display: flex; gap: 0.75rem; flex-wrap: wrap;">
+            <input type="text" id="adminBookingSearch" placeholder="Search by Booking ID, User, Station, or Plate..." style="flex: 2; min-width: 260px; padding: 0.55rem 0.85rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem;" oninput="renderAdminBookingsTable()" />
+            <select id="adminBookingFilterStatus" style="flex: 1; padding: 0.55rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.88rem;" onchange="renderAdminBookingsTable()">
+              <option value="ALL">All Reservation Statuses</option>
+              <option value="Confirmed">Confirmed</option>
+              <option value="Completed">Completed</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Booking ID</th>
+                  <th>User Details</th>
+                  <th>Station</th>
+                  <th>Vehicle Details</th>
+                  <th>Time Slot</th>
+                  <th>Cost (₹)</th>
+                  <th>Booking Status</th>
+                  <th>Payment Status</th>
+                  <th>Admin Action</th>
+                </tr>
+              </thead>
+              <tbody id="adminBookingsTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Admin Subtab 4: Payment Management (Admin Side Module) -->
+      <div id="adminPaymentsSubtab" style="display: none;">
+        <!-- Payment Metrics Cards -->
+        <div class="grid-metrics">
+          <div class="card metric">
+            <h3>Total Revenue Collected</h3>
+            <p class="metric-value status-available" id="admPayTotalRev">₹0.00</p>
+            <p class="metric-sub">Successful Payments</p>
+          </div>
+          <div class="card metric">
+            <h3>Pending Settlements</h3>
+            <p class="metric-value status-busy" id="admPayPendingRev">₹0.00</p>
+            <p class="metric-sub">Awaiting Payment</p>
+          </div>
+          <div class="card metric">
+            <h3>Failed Transactions</h3>
+            <p class="metric-value" style="color: #ef4444;" id="admPayFailedCount">0</p>
+            <p class="metric-sub">Unsuccessful Attempts</p>
+          </div>
+          <div class="card metric">
+            <h3>Refunded Amount</h3>
+            <p class="metric-value" style="color: #64748b;" id="admPayRefundedAmount">₹0.00</p>
+            <p class="metric-sub">Cancelled & Reversed</p>
+          </div>
+        </div>
+
+        <section class="card">
+          <h2>Payment Transactions Ledger</h2>
+          <p class="card-subtitle">Audit live financial records, filter by transaction state, inspect payload, and manage reconciliation.</p>
+
+          <!-- Search & Filter Controls -->
+          <div class="filter-bar">
+            <input type="text" id="adminPaySearch" placeholder="Search Txn ID, User, Station, Booking..." style="flex: 2; min-width: 220px;" oninput="renderAdminPaymentsTable()" />
+            <select id="adminPayStatusFilter" onchange="renderAdminPaymentsTable()">
+              <option value="ALL">All Payment Statuses</option>
+              <option value="Paid">Paid</option>
+              <option value="Pending">Pending</option>
+              <option value="Failed">Failed</option>
+              <option value="Refunded">Refunded</option>
+            </select>
+            <select id="adminPayMethodFilter" onchange="renderAdminPaymentsTable()">
+              <option value="ALL">All Payment Methods</option>
+              <option value="UPI">UPI / QR Code</option>
+              <option value="Debit Card">Debit Card</option>
+              <option value="Credit Card">Credit Card</option>
+              <option value="Cash at Station">Cash at Station (COD)</option>
+            </select>
+            <button class="btn btn-outline" onclick="exportPaymentsCSV()">Export Transactions CSV</button>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Transaction ID</th>
+                  <th>User Contact</th>
+                  <th>Booking ID</th>
+                  <th>Station</th>
+                  <th>Amount (₹)</th>
+                  <th>Payment Method</th>
+                  <th>Date & Time</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminPaymentsTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Admin Subtab 5: Reporting & Analytics (Comprehensive Module) -->
+      <div id="adminReportsSubtab" style="display: none;">
+        <!-- Analytics Visualizations -->
+        <div class="analytics-grid">
+          <!-- Revenue Line Chart -->
+          <div class="chart-card">
+            <div class="chart-header">
+              <h3>Revenue Trends (₹ Daily / Session Cumulative)</h3>
+              <span class="badge badge-info" id="chartRevBadge">Live Sync</span>
+            </div>
+            <div class="chart-wrap" id="revenueChartContainer">
+              <!-- Rendered via SVG -->
+            </div>
+          </div>
+
+          <!-- Payment Status Doughnut Chart -->
+          <div class="chart-card">
+            <div class="chart-header">
+              <h3>Payment Status Distribution</h3>
+              <span class="badge badge-info">Transactions</span>
+            </div>
+            <div class="chart-wrap" id="paymentDoughnutContainer">
+              <!-- Rendered via SVG -->
+            </div>
+          </div>
+
+          <!-- Station Comparison Bar Chart -->
+          <div class="chart-card">
+            <div class="chart-header">
+              <h3>Station-Wise Bookings & Traffic</h3>
+              <span class="badge badge-info">Popularity</span>
+            </div>
+            <div class="chart-wrap" id="stationBarContainer">
+              <!-- Rendered via SVG -->
+            </div>
+          </div>
+
+          <!-- Station Utilization Progress -->
+          <div class="chart-card">
+            <div class="chart-header">
+              <h3>Station Node Utilization %</h3>
+              <span class="badge badge-info">Efficiency</span>
+            </div>
+            <div style="padding: 0.5rem 0;" id="stationUtilizationList">
+              <!-- Dynamic Bars -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 7 Standard Reports Section -->
+        <section class="card">
+          <h2>Grid Analytics & Performance Reports</h2>
+          <p class="card-subtitle">Generate, filter, print, and export 7 categorized system reports based on live operational data.</p>
+
+          <div class="filter-bar">
+            <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+              <label style="font-size: 0.75rem; font-weight: 700; color: #475569;">Select Report Category</label>
+              <select id="reportCategorySelect" onchange="generateSelectedReport()">
+                <option value="1">1. Daily Booking Report</option>
+                <option value="2">2. Weekly Booking Report</option>
+                <option value="3">3. Monthly Booking Report</option>
+                <option value="4" selected>4. Payment and Revenue Report</option>
+                <option value="5">5. Station Performance Report</option>
+                <option value="6">6. Energy Consumption Report</option>
+                <option value="7">7. User Booking Activity Report</option>
+              </select>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+              <label style="font-size: 0.75rem; font-weight: 700; color: #475569;">From Date</label>
+              <input type="date" id="reportStartDate" onchange="generateSelectedReport()" />
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+              <label style="font-size: 0.75rem; font-weight: 700; color: #475569;">To Date</label>
+              <input type="date" id="reportEndDate" onchange="generateSelectedReport()" />
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 0.2rem;">
+              <label style="font-size: 0.75rem; font-weight: 700; color: #475569;">Keyword Filter</label>
+              <input type="text" id="reportSearchKeyword" placeholder="Filter rows..." oninput="generateSelectedReport()" />
+            </div>
+
+            <div style="display: flex; gap: 0.5rem; align-items: flex-end; margin-left: auto;">
+              <button class="btn btn-primary" onclick="exportCurrentReportCSV()">📥 Export CSV</button>
+              <button class="btn btn-secondary" onclick="printReportTable()">🖨️ Print Report</button>
+            </div>
+          </div>
+
+          <!-- Report Dynamic Header & Summary -->
+          <div style="background: #f1f5f9; padding: 1rem 1.25rem; border-radius: 8px; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+            <div>
+              <h3 id="reportTitleText" style="font-size: 1.1rem; color: var(--navy-900); font-weight: 800;">Report Preview</h3>
+              <p id="reportSubText" style="font-size: 0.8rem; color: #64748b;">Generated from actual database records.</p>
+            </div>
+            <div id="reportSummaryMetrics" style="display: flex; gap: 1rem; flex-wrap: wrap;">
+              <!-- Summary values -->
+            </div>
+          </div>
+
+          <!-- Report Table Content -->
+          <div class="table-scroll" id="printableReportArea">
+            <table id="generatedReportTable">
+              <thead id="generatedReportThead"></thead>
+              <tbody id="generatedReportTbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Admin Subtab 6: Demand Forecasting -->
+      <div id="adminForecastingSubtab" style="display: none;">
+        <section class="card">
+          <h2>Demand Forecasting (Predicted Peak Grid Loads)</h2>
+          <p class="card-subtitle">Algorithmic load prediction across hourly operating windows across Indian metropolitan centers.</p>
+
+          <div class="forecast-chart" id="forecastChart">
+            <div class="chart-col">
+              <div class="bar" data-val="35% load" style="height: 35%;"></div>
+              <span>06:00</span>
+            </div>
+            <div class="chart-col">
+              <div class="bar" data-val="55% load" style="height: 55%;"></div>
+              <span>09:00</span>
+            </div>
+            <div class="chart-col">
+              <div class="bar high-load" data-val="88% load" style="height: 88%;"></div>
+              <span>12:00</span>
+            </div>
+            <div class="chart-col">
+              <div class="bar" data-val="65% load" style="height: 65%;"></div>
+              <span>15:00</span>
+            </div>
+            <div class="chart-col">
+              <div class="bar high-load" data-val="96% load" style="height: 96%;"></div>
+              <span>18:00 (Peak)</span>
+            </div>
+            <div class="chart-col">
+              <div class="bar" data-val="42% load" style="height: 42%;"></div>
+              <span>21:00</span>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 1.5rem;">
+            <div style="background: #f8fafc; padding: 1rem; border-radius: 8px; border: 1px solid #e2e8f0;">
+              <strong style="color: var(--navy-800); font-size: 0.88rem;">⚡ Grid Expansion Advisory</strong>
+              <p style="font-size: 0.82rem; color: #64748b; margin-top: 0.35rem;">18:00 Peak exhibits a 96% load pattern in Connaught Place & Cyber City corridors. Deploying an extra 150kW fast charger will minimize queuing by 34%.</p>
+            </div>
+            <div style="background: #f8fafc; padding: 1rem; border-radius: 8px; border: 1px solid #e2e8f0;">
+              <strong style="color: var(--teal-600); font-size: 0.88rem;">💡 Dynamic Off-Peak Tariff Incentive</strong>
+              <p style="font-size: 0.82rem; color: #64748b; margin-top: 0.35rem;">Night hours (22:00 - 06:00) remain under 40% grid capacity. Recommend a discounted tariff of ₹12.50/kWh to balance city feeder transformers.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- =========================================================================
+       MODAL 1: CHECKOUT & PAYMENT MODAL (USER PAYMENT MODULE)
+  ========================================================================= -->
+  <div class="modal-overlay" id="paymentCheckoutModal">
+    <div class="modal-box">
+      <button class="modal-close-btn" onclick="closePaymentModal()">✕</button>
+      <div style="text-align: center; margin-bottom: 1rem;">
+        <span style="font-size: 2rem;">⚡</span>
+        <h3 style="color: var(--navy-900); font-size: 1.25rem; font-weight: 800;">Complete Slot Payment</h3>
+        <p style="font-size: 0.82rem; color: #64748b;">Select an Indian payment gateway option to secure your charging slot.</p>
+      </div>
+
+      <div class="summary-box" style="margin-bottom: 1rem;">
+        <div class="summary-row">
+          <span>Booking Reference:</span>
+          <strong id="payModalBookingId" style="color: var(--blue-600); font-family: monospace;">EV-BKG-XXXXX</strong>
+        </div>
+        <div class="summary-row">
+          <span>Station Bay:</span>
+          <strong id="payModalStation">—</strong>
+        </div>
+        <div class="summary-row">
+          <span>Vehicle Plate:</span>
+          <strong id="payModalPlate">—</strong>
+        </div>
+        <div class="summary-row total">
+          <span>Amount Payable:</span>
+          <strong id="payModalAmount" style="color: var(--teal-600); font-size: 1.15rem;">₹0.00</strong>
+        </div>
+      </div>
+
+      <!-- Payment Method Selector -->
+      <label style="font-size: 0.85rem; font-weight: 700; color: #475569;">Choose Payment Mode</label>
+      <div class="payment-method-selector">
+        <div class="method-choice active" id="payMethodUPI" onclick="selectPaymentMethod('UPI')">
+          <span class="icon">📱</span>
+          <span class="name">UPI / QR</span>
+        </div>
+        <div class="method-choice" id="payMethodDebit" onclick="selectPaymentMethod('Debit Card')">
+          <span class="icon">💳</span>
+          <span class="name">Debit Card</span>
+        </div>
+        <div class="method-choice" id="payMethodCredit" onclick="selectPaymentMethod('Credit Card')">
+          <span class="icon">🏦</span>
+          <span class="name">Credit Card</span>
+        </div>
+        <div class="method-choice" id="payMethodCash" onclick="selectPaymentMethod('Cash at Station')">
+          <span class="icon">💵</span>
+          <span class="name">Cash at Station</span>
+        </div>
+      </div>
+
+      <!-- UPI Dynamic View -->
+      <div id="methodViewUPI" class="payment-box">
+        <div class="qr-container">
+          <div class="simulated-qr">
+            <div class="qr-center">₹ UPI</div>
+          </div>
+          <span style="font-size: 0.78rem; font-weight: 700; color: #0284c7;">Scan using Google Pay, PhonePe, Paytm, or BHIM</span>
+          <p style="font-size: 0.72rem; color: #64748b; margin-top: 0.2rem;">VPA: <strong>smartevcharge@upi</strong></p>
+        </div>
+        <div class="form-group" style="margin-top: 0.75rem;">
+          <label style="font-size: 0.8rem;">Or Enter UPI ID / VPA</label>
+          <input type="text" id="payUpiId" placeholder="e.g. mobile@okaxis / user@upi" value="driver@oksbi" />
+        </div>
+      </div>
+
+      <!-- Card Dynamic View (Debit / Credit) -->
+      <div id="methodViewCard" class="payment-box" style="display: none;">
+        <div class="form-group">
+          <label style="font-size: 0.8rem;">Card Number (RuPay, Visa, Mastercard)</label>
+          <input type="text" id="payCardNum" placeholder="4111 •••• •••• 8892" maxlength="19" value="4532 8920 1198 4402" />
+        </div>
+        <div class="form-row" style="margin-top: 0.5rem;">
+          <div class="form-group">
+            <label style="font-size: 0.8rem;">Expiry (MM/YY)</label>
+            <input type="text" id="payCardExpiry" placeholder="12/28" maxlength="5" value="09/29" />
+          </div>
+          <div class="form-group">
+            <label style="font-size: 0.8rem;">CVV</label>
+            <input type="password" id="payCardCvv" placeholder="•••" maxlength="4" value="552" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Cash View -->
+      <div id="methodViewCash" class="payment-box" style="display: none; background: #fffbeb;">
+        <div style="font-size: 0.84rem; color: #92400e; line-height: 1.4;">
+          <strong>💵 Pay on Site (Cash on Delivery)</strong><br />
+          You can hand over cash or scan the station terminal QR code directly with the on-site operator before the energy session initiates.
+        </div>
+      </div>
+
+      <div style="margin-top: 1.25rem; display: flex; gap: 0.75rem;">
+        <button class="btn btn-outline" style="flex: 1;" onclick="closePaymentModal()">Cancel</button>
+        <button class="btn btn-pay" id="confirmPayBtn" style="flex: 2; padding: 0.7rem;" onclick="processPaymentSimulation()">
+          Pay Now & Confirm Slot
+        </button>
+      </div>
+
+      <p style="font-size: 0.7rem; color: #94a3b8; text-align: center; margin-top: 0.75rem;">
+        🔒 Demo Simulation Mode: Instant verification without external live payment gateway.
+      </p>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 2: PAYMENT RECEIPT & TAX INVOICE MODAL
+  ========================================================================= -->
+  <div class="modal-overlay" id="receiptModal">
+    <div class="modal-box" style="max-width: 500px;">
+      <button class="modal-close-btn no-print" onclick="closeReceiptModal()">✕</button>
+
+      <div id="printableReceiptArea" class="receipt-container">
+        <div class="receipt-header">
+          <div style="font-size: 1.8rem; margin-bottom: 0.2rem;">⚡ SmartEV Charge</div>
+          <h3>Payment Receipt & Tax Invoice</h3>
+          <p style="font-size: 0.75rem; color: #64748b;">GSTIN: 07AAAAA0000A1Z5 · Central EV Charging Station Network</p>
+          <div class="receipt-meta">
+            <span>Txn: <strong id="recTxnId" style="font-family: monospace;">TXN-00000</strong></span>
+            <span>Date: <span id="recDate">—</span></span>
+          </div>
+        </div>
+
+        <div class="receipt-items">
+          <div class="receipt-row">
+            <span>Booking ID:</span>
+            <strong id="recBookingId" style="font-family: monospace;">EV-BKG-XXXX</strong>
+          </div>
+          <div class="receipt-row">
+            <span>Driver Name:</span>
+            <span id="recUserName">—</span>
+          </div>
+          <div class="receipt-row">
+            <span>Charging Bay:</span>
+            <strong id="recStation">—</strong>
+          </div>
+          <div class="receipt-row">
+            <span>Vehicle Model / Reg:</span>
+            <span id="recVehicle">—</span>
+          </div>
+          <div class="receipt-row">
+            <span>Scheduled Slot:</span>
+            <span id="recSlotTime">—</span>
+          </div>
+          <div class="receipt-row">
+            <span>Payment Mode:</span>
+            <span id="recPayMode" style="font-weight: 700;">UPI</span>
+          </div>
+          <div class="receipt-row">
+            <span>Payment Status:</span>
+            <span class="badge badge-success" id="recPayStatusBadge">PAID</span>
+          </div>
+          <div class="receipt-row total-row">
+            <span>Grand Total Paid (INR):</span>
+            <span id="recTotalAmount" style="color: var(--teal-600);">₹0.00</span>
+          </div>
+        </div>
+
+        <div style="font-size: 0.72rem; color: #64748b; text-align: center; border-top: 1px dashed #cbd5e1; padding-top: 0.75rem;">
+          Thank you for choosing zero-emission green mobility with SmartEV Charge India. For support, reach out to help@smartev.in
+        </div>
+      </div>
+
+      <div class="no-print" style="margin-top: 1.25rem; display: flex; gap: 0.75rem;">
+        <button class="btn btn-outline" style="flex: 1;" onclick="printReceiptSlip()">🖨️ Print Receipt</button>
+        <button class="btn btn-primary" style="flex: 1;" onclick="closeReceiptModal()">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 3: ADMIN TRANSACTION DETAILS & STATUS OVERRIDE MODAL
+  ========================================================================= -->
+  <div class="modal-overlay" id="adminTxnModal">
+    <div class="modal-box">
+      <button class="modal-close-btn" onclick="closeAdminTxnModal()">✕</button>
+      <h3 style="color: var(--navy-900); font-size: 1.25rem; font-weight: 800; margin-bottom: 0.35rem;">Transaction Inspector</h3>
+      <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 1rem;">Inspect and modify transaction status where appropriate.</p>
+
+      <div class="summary-box" style="margin-bottom: 1rem;">
+        <div class="summary-row">
+          <span>Transaction ID:</span>
+          <strong id="adminTxnDetailId" style="font-family: monospace; color: var(--blue-600);">TXN-00000</strong>
+        </div>
+        <div class="summary-row">
+          <span>Booking ID:</span>
+          <span id="adminTxnDetailBooking" style="font-family: monospace;">—</span>
+        </div>
+        <div class="summary-row">
+          <span>User Name & Email:</span>
+          <span id="adminTxnDetailUser">—</span>
+        </div>
+        <div class="summary-row">
+          <span>Station:</span>
+          <span id="adminTxnDetailStation">—</span>
+        </div>
+        <div class="summary-row">
+          <span>Payment Channel:</span>
+          <strong id="adminTxnDetailMethod">—</strong>
+        </div>
+        <div class="summary-row">
+          <span>Amount:</span>
+          <strong id="adminTxnDetailAmount" style="color: var(--teal-600); font-size: 1.1rem;">₹0.00</strong>
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-bottom: 1.2rem;">
+        <label for="adminUpdateTxnStatus" style="font-size: 0.85rem; font-weight: 700;">Update Payment Status</label>
+        <select id="adminUpdateTxnStatus">
+          <option value="Paid">Paid (Settled)</option>
+          <option value="Pending">Pending (Awaiting Settlement)</option>
+          <option value="Failed">Failed (Declined)</option>
+          <option value="Refunded">Refunded (Reversed to User)</option>
+        </select>
+      </div>
+
+      <div style="display: flex; gap: 0.75rem;">
+        <button class="btn btn-outline" style="flex: 1;" onclick="closeAdminTxnModal()">Cancel</button>
+        <button class="btn btn-primary" style="flex: 1;" onclick="saveAdminTxnStatus()">Update Status</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 4: ADMIN STATION TARIFF EDIT MODAL
+  ========================================================================= -->
+  <div class="modal-overlay" id="adminEditTariffModal">
+    <div class="modal-box">
+      <button class="modal-close-btn" onclick="closeAdminTariffModal()">✕</button>
+      <h3 style="color: var(--navy-900); font-size: 1.25rem; font-weight: 800; margin-bottom: 0.25rem;">Adjust Station Tariff</h3>
+      <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 1rem;">Changes to this tariff will automatically update all driver cost calculations.</p>
+
+      <div class="form-layout" onsubmit="saveAdminTariffEdit(event)">
+        <input type="hidden" id="editTariffStationId" />
+        <div class="form-group">
+          <label>Station Name & ID</label>
+          <input type="text" id="editTariffStationName" disabled style="background: #f1f5f9;" />
+        </div>
+        <div class="form-group">
+          <label for="editTariffRateInput">New Tariff Rate (₹/kWh)</label>
+          <input type="number" step="0.25" id="editTariffRateInput" required />
+        </div>
+        <div style="display: flex; gap: 0.75rem; margin-top: 0.5rem;">
+          <button type="button" class="btn btn-outline" style="flex: 1;" onclick="closeAdminTariffModal()">Cancel</button>
+          <button type="button" class="btn btn-primary" style="flex: 1;" onclick="saveAdminTariffEdit()">Save Tariff</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 5: ADMIN AUTHENTICATION
+  ========================================================================= -->
+  <div class="modal-overlay" id="adminLoginModal">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+      <button class="modal-close-btn" onclick="closeAdminModal()">✕</button>
+      <h3 id="adminModalTitle" style="color: var(--navy-800); font-size: 1.25rem; font-weight: 800; margin-bottom: 0.25rem;">Administrator Authentication</h3>
+      <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 1rem;">Authorized operator credentials required.</p>
+
+      <form id="adminAuthForm" class="form-layout" onsubmit="handleAdminLogin(event)">
+        <div class="form-group">
+          <label for="adminUsername">Username</label>
+          <input type="text" id="adminUsername" placeholder="admin" required />
+        </div>
+        <div class="form-group">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <label for="adminPassword">Password</label>
+            <span style="font-size: 0.75rem; color: var(--blue-600); cursor: pointer;" onclick="togglePassword('adminPassword', this)">Show</span>
+          </div>
+          <input type="password" id="adminPassword" placeholder="••••••••" required />
+        </div>
+        <p style="font-size: 0.75rem; color: #64748b; background: #f8fafc; padding: 0.5rem; border-radius: 4px; border: 1px solid #e2e8f0;">
+          Demo credentials: <strong>admin</strong> / <strong>admin123</strong>
+        </p>
+        <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">Authenticate & Enter</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- JAVASCRIPT LOGIC -->
+  <script>
+    /* =========================================================
+       STORAGE & INITIAL INDIAN DATA FIXTURES
+    ========================================================= */
+    const STORAGE_KEY = {
+      STATIONS: "smartev_stations_in_v4",
+      USERS: "smartev_users_in_v4",
+      BOOKINGS: "smartev_bookings_in_v4",
+      PAYMENTS: "smartev_payments_in_v4",
+      SESSION_USER: "smartev_cur_user_in_v4",
+      SESSION_ROLE: "smartev_cur_role_in_v4"
+    };
+
+    // Realistic Indian EV Stations & Tariffs in ₹/kWh
+    const INITIAL_STATIONS = [
+      { id: "CS-DEL-101", location: "Connaught Place Hub - Bay 1, New Delhi", type: "Fast DC 50kW", rate: "₹18.50/kWh", status: "Available", speedKw: 50 },
+      { id: "CS-BLR-102", location: "Indiranagar Metro - Bay 2, Bengaluru", type: "Fast DC 150kW", rate: "₹22.00/kWh", status: "Occupied", speedKw: 150 },
+      { id: "CS-MUM-103", location: "Bandra Kurla Complex - Bay 1, Mumbai", type: "Level 2 AC 22kW", rate: "₹14.00/kWh", status: "Available", speedKw: 22 },
+      { id: "CS-HYD-104", location: "Hitec City Cyber Towers - Bay 3, Hyderabad", type: "Fast DC 50kW", rate: "₹19.00/kWh", status: "Available", speedKw: 50 }
+    ];
+
+    const INITIAL_USERS = [
+      { fullName: "Rajesh Sharma", email: "user@smartev.in", phone: "+91 98765 43210", password: "user123", defaultVehicle: "Tata Nexon EV Max" }
+    ];
+
+    // Seed sample bookings & payments for immediate live reporting demonstration
+    const INITIAL_BOOKINGS = [
+      {
+        id: "EV-BKG-10021",
+        userEmail: "user@smartev.in",
+        userName: "Rajesh Sharma",
+        stationId: "CS-DEL-101",
+        stationLocation: "Connaught Place Hub - Bay 1, New Delhi",
+        stationType: "Fast DC 50kW",
+        vehicleModel: "Tata Nexon EV Max",
+        plateNumber: "DL-01-EV-3021",
+        dateTime: "2026-11-08T10:30",
+        cost: "₹450.00",
+        kwh: 24.3,
+        status: "Completed",
+        paymentStatus: "Paid",
+        createdTime: "2026-11-08T09:15:00.000Z"
+      },
+      {
+        id: "EV-BKG-10022",
+        userEmail: "user@smartev.in",
+        userName: "Rajesh Sharma",
+        stationId: "CS-BLR-102",
+        stationLocation: "Indiranagar Metro - Bay 2, Bengaluru",
+        stationType: "Fast DC 150kW",
+        vehicleModel: "MG ZS EV",
+        plateNumber: "KA-03-MG-9922",
+        dateTime: "2026-11-09T14:00",
+        cost: "₹664.00",
+        kwh: 30.2,
+        status: "Confirmed",
+        paymentStatus: "Paid",
+        createdTime: "2026-11-09T11:20:00.000Z"
+      }
+    ];
+
+    const INITIAL_PAYMENTS = [
+      {
+        txnId: "TXN-984210",
+        bookingId: "EV-BKG-10021",
+        userEmail: "user@smartev.in",
+        userName: "Rajesh Sharma",
+        stationId: "CS-DEL-101",
+        stationLocation: "Connaught Place Hub - Bay 1, New Delhi",
+        amount: 450.00,
+        amountFormatted: "₹450.00",
+        paymentMethod: "UPI",
+        dateTime: "2026-11-08 09:16",
+        status: "Paid",
+        reference: "UPI/984210/oksbi"
+      },
+      {
+        txnId: "TXN-984211",
+        bookingId: "EV-BKG-10022",
+        userEmail: "user@smartev.in",
+        userName: "Rajesh Sharma",
+        stationId: "CS-BLR-102",
+        stationLocation: "Indiranagar Metro - Bay 2, Bengaluru",
+        amount: 664.00,
+        amountFormatted: "₹664.00",
+        paymentMethod: "Credit Card",
+        dateTime: "2026-11-09 11:21",
+        status: "Paid",
+        reference: "CARD/•••4402"
+      }
+    ];
+
+    function loadData(key, fallback) {
+      try {
+        const val = localStorage.getItem(key);
+        return val ? JSON.parse(val) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+    function saveData(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (e) {}
+    }
+
+    let stations = loadData(STORAGE_KEY.STATIONS, INITIAL_STATIONS);
+    let users = loadData(STORAGE_KEY.USERS, INITIAL_USERS);
+    let bookings = loadData(STORAGE_KEY.BOOKINGS, INITIAL_BOOKINGS);
+    let payments = loadData(STORAGE_KEY.PAYMENTS, INITIAL_PAYMENTS);
+    let currentUser = loadData(STORAGE_KEY.SESSION_USER, null);
+    let currentRole = loadData(STORAGE_KEY.SESSION_ROLE, "guest");
+
+    // Temporary storage for active pending payment
+    let pendingCheckoutBooking = null;
+    let selectedPaymentMode = "UPI";
+    let activeInspectedTxn = null;
+
+    function syncState() {
+      saveData(STORAGE_KEY.STATIONS, stations);
+      saveData(STORAGE_KEY.USERS, users);
+      saveData(STORAGE_KEY.BOOKINGS, bookings);
+      saveData(STORAGE_KEY.PAYMENTS, payments);
+      saveData(STORAGE_KEY.SESSION_USER, currentUser);
+      saveData(STORAGE_KEY.SESSION_ROLE, currentRole);
+    }
+
+    /* =========================================================
+       CURRENCY & NUMBER FORMATTING (INDIAN RUPEES)
+    ========================================================= */
+    function formatINR(number) {
+      const num = Number(number) || 0;
+      return "₹" + num.toLocaleString("en-IN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function parseTariff(rateStr) {
+      if (typeof rateStr === "number") return rateStr;
+      const clean = String(rateStr).replace(/[^0-9.]/g, "");
+      return parseFloat(clean) || 18.0;
+    }
+
+    const $ = (id) => document.getElementById(id);
+    function esc(v) {
+      return String(v ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+    }
+    function statusBadgeClass(st) {
+      if (st === "Available" || st === "Paid" || st === "Completed") return "badge-success";
+      if (st === "Occupied" || st === "Pending") return "badge-warning";
+      if (st === "Maintenance" || st === "Cancelled" || st === "Failed") return "badge-danger";
+      if (st === "Refunded") return "badge-secondary";
+      return "badge-info";
+    }
+
+    let toastTimer = null;
+    function showAlert(msg, type = "success") {
+      const box = $("statusAlert");
+      clearTimeout(toastTimer);
+      const isDanger = type === "danger";
+      const isInfo = type === "info";
+      box.className = "alert toast " + (isDanger ? "alert-danger" : (isInfo ? "alert-info" : "alert-success"));
+      box.innerHTML = `<span class="toast-icon">${isDanger ? "!" : (isInfo ? "i" : "✓")}</span><span class="toast-msg">${esc(msg)}</span><span class="toast-bar"></span>`;
+      void box.offsetWidth;
+      box.classList.add("show");
+      toastTimer = setTimeout(() => box.classList.remove("show"), 4000);
+    }
+
+    function togglePassword(inputId, trigger) {
+      const input = $(inputId);
+      if (!input) return;
+      if (input.type === "password") {
+        input.type = "text";
+        trigger.textContent = "Hide";
+      } else {
+        input.type = "password";
+        trigger.textContent = "Show";
+      }
+    }
+
+    /* =========================================================
+       NAVIGATION & ROLE ROUTING
+    ========================================================= */
+    function switchView(viewId) {
+      if (viewId === "userDashboardView" && currentRole !== "user") {
+        showAlert("Please sign in as an EV Driver to access dashboard.", "danger");
+        viewId = "userAuthView";
+      }
+      if (viewId === "adminDashboardView" && currentRole !== "admin") {
+        showAlert("Administrator authentication required.", "danger");
+        openAdminModal();
+        return;
+      }
+
+      document.querySelectorAll(".app-view").forEach(v => v.classList.remove("active"));
+      const target = $(viewId);
+      if (target) target.classList.add("active");
+
+      updateNavbar();
+
+      if (viewId === "userDashboardView") {
+        renderUserDashboard();
+      } else if (viewId === "adminDashboardView") {
+        renderAdminDashboard();
+      }
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function updateNavbar() {
+      const badge = $("currentRoleBadge");
+      const navGroup = $("navActionGroup");
+
+      if (currentRole === "admin") {
+        badge.textContent = "Admin";
+        badge.className = "role-badge is-admin bump";
+        navGroup.innerHTML = `
+          <button class="btn btn-secondary" onclick="switchView('adminDashboardView')">Console</button>
+          <button class="btn btn-danger" onclick="handleLogout()">Sign Out</button>
+        `;
+      } else if (currentRole === "user") {
+        badge.textContent = currentUser ? currentUser.fullName.split(" ")[0] : "Driver";
+        badge.className = "role-badge bump";
+        navGroup.innerHTML = `
+          <button class="btn btn-secondary" onclick="switchView('userDashboardView')">Dashboard</button>
+          <button class="btn btn-danger" onclick="handleLogout()">Sign Out</button>
+        `;
+      } else {
+        badge.textContent = "Guest";
+        badge.className = "role-badge is-guest bump";
+        navGroup.innerHTML = `
+          <button class="btn btn-primary" onclick="showUserAuth('login')" style="padding: 0.5rem 0.85rem; font-size: 0.84rem;">Driver Portal</button>
+          <button class="btn btn-secondary" onclick="openAdminModal()" style="padding: 0.5rem 0.85rem; font-size: 0.84rem;">Admin</button>
+        `;
+      }
+    }
+
+    function handleLogout() {
+      currentUser = null;
+      currentRole = "guest";
+      syncState();
+      showAlert("You have signed out safely.", "success");
+      switchView("welcomeView");
+    }
+
+    /* =========================================================
+       USER AUTHENTICATION
+    ========================================================= */
+    function showUserAuth(tab) {
+      switchView("userAuthView");
+      switchAuthTab(tab);
+    }
+
+    function switchAuthTab(tab) {
+      const loginTab = $("authLoginTab");
+      const regTab = $("authRegisterTab");
+      const loginForm = $("userLoginForm");
+      const regForm = $("userRegisterForm");
+
+      if (tab === "login") {
+        loginTab.classList.add("active");
+        regTab.classList.remove("active");
+        loginForm.style.display = "flex";
+        regForm.style.display = "none";
+      } else {
+        regTab.classList.add("active");
+        loginTab.classList.remove("active");
+        loginForm.style.display = "none";
+        regForm.style.display = "flex";
+      }
+    }
+
+    function handleUserLogin(e) {
+      e.preventDefault();
+      const email = $("userLoginEmail").value.trim().toLowerCase();
+      const pass = $("userLoginPass").value.trim();
+
+      const found = users.find(u => u.email.toLowerCase() === email && u.password === pass);
+      if (found) {
+        currentUser = found;
+        currentRole = "user";
+        syncState();
+        showAlert(`Welcome back, ${found.fullName}!`, "success");
+        switchView("userDashboardView");
+      } else {
+        showAlert("Invalid email or password. Please verify credentials.", "danger");
+      }
+    }
+
+    function handleUserRegister(e) {
+      e.preventDefault();
+      const name = $("regFullName").value.trim();
+      const email = $("regEmail").value.trim().toLowerCase();
+      const phone = $("regPhone").value.trim();
+      const pass = $("regPassword").value;
+      const confirm = $("regConfirmPass").value;
+
+      if (pass !== confirm) {
+        showAlert("Passwords do not match.", "danger");
+        return;
+      }
+
+      if (users.some(u => u.email.toLowerCase() === email)) {
+        showAlert("An account with this email already exists.", "danger");
+        return;
+      }
+
+      const newUser = {
+        fullName: name,
+        email: email,
+        phone: phone,
+        password: pass,
+        defaultVehicle: "Tata Nexon EV Max"
+      };
+
+      users.push(newUser);
+      currentUser = newUser;
+      currentRole = "user";
+      syncState();
+
+      showAlert("Account created successfully! Welcome to SmartEV Charge.", "success");
+      switchView("userDashboardView");
+    }
+
+    /* =========================================================
+       ADMIN AUTHENTICATION (Modal)
+    ========================================================= */
+    function openAdminModal() {
+      const modal = $("adminLoginModal");
+      modal.style.display = "flex";
+      void modal.offsetWidth;
+      modal.classList.add("open");
+      setTimeout(() => $("adminUsername").focus(), 100);
+    }
+    function closeAdminModal() {
+      const modal = $("adminLoginModal");
+      modal.classList.remove("open");
+      setTimeout(() => modal.style.display = "none", 300);
+      $("adminAuthForm").reset();
+    }
+
+    function handleAdminLogin(e) {
+      e.preventDefault();
+      const u = $("adminUsername").value.trim();
+      const p = $("adminPassword").value.trim();
+
+      if (u === "admin" && p === "admin123") {
+        currentRole = "admin";
+        currentUser = null;
+        syncState();
+        closeAdminModal();
+        showAlert("Administrator authenticated successfully.", "success");
+        switchView("adminDashboardView");
+      } else {
+        showAlert("Invalid administrator credentials.", "danger");
+        const box = document.querySelector("#adminLoginModal .modal-box");
+        box.style.animation = "shake 0.4s";
+        setTimeout(() => box.style.animation = "", 400);
+      }
+    }
+
+    /* =========================================================
+       USER DASHBOARD & BOOKING MODULE
+    ========================================================= */
+    function renderUserDashboard() {
+      if (!currentUser) return;
+      $("userGreeting").textContent = `Welcome back, ${currentUser.fullName}`;
+      $("userEmailBadge").textContent = currentUser.email;
+
+      // Populate booking date with next 30 min default
+      const dt = new Date();
+      dt.setMinutes(dt.getMinutes() + 30);
+      const iso = new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      $("bookDateTime").value = iso;
+
+      $("profName").value = currentUser.fullName;
+      $("profEmail").value = currentUser.email;
+      $("profPhone").value = currentUser.phone || "";
+      $("profVehicle").value = currentUser.defaultVehicle || "Tata Nexon EV Max";
+
+      renderUserStationDirectory();
+      populateStationSelect();
+      updateBookingCalculation();
+      renderUserBookings();
+      renderUserPaymentHistory();
+    }
+
+    function switchUserSubTab(tab) {
+      $("uTabDirectory").classList.toggle("active", tab === "directory");
+      $("uTabBookings").classList.toggle("active", tab === "bookings");
+      $("uTabPayments").classList.toggle("active", tab === "payments");
+      $("uTabProfile").classList.toggle("active", tab === "profile");
+
+      $("userDirectorySubtab").style.display = tab === "directory" ? "block" : "none";
+      $("userBookingsSubtab").style.display = tab === "bookings" ? "block" : "none";
+      $("userPaymentsSubtab").style.display = tab === "payments" ? "block" : "none";
+      $("userProfileSubtab").style.display = tab === "profile" ? "block" : "none";
+
+      if (tab === "bookings") renderUserBookings();
+      if (tab === "payments") renderUserPaymentHistory();
+    }
+
+    function renderUserStationDirectory() {
+      const tbody = $("userStationTableBody");
+      const q = ($("userStationSearch")?.value || "").toLowerCase();
+      const typeFilter = $("userTypeFilter")?.value || "ALL";
+
+      tbody.innerHTML = "";
+
+      const filtered = stations.filter(st => {
+        const matchesQ = st.location.toLowerCase().includes(q) || st.id.toLowerCase().includes(q);
+        const matchesType = typeFilter === "ALL" || st.type === typeFilter;
+        return matchesQ && matchesType;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #64748b; padding: 1.5rem;">No charging ports match your filter.</td></tr>`;
+        return;
+      }
+
+      filtered.forEach(st => {
+        const tr = document.createElement("tr");
+        tr.dataset.status = st.status;
+        const isAvail = st.status === "Available";
+        tr.innerHTML = `
+          <td><strong>${esc(st.id)}</strong></td>
+          <td>${esc(st.location)}</td>
+          <td>${esc(st.type)}</td>
+          <td><strong style="color: var(--teal-600);">${esc(st.rate)}</strong></td>
+          <td><span class="badge ${statusBadgeClass(st.status)}">${esc(st.status)}</span></td>
+          <td>
+            <button class="btn btn-action" ${!isAvail ? "disabled" : ""} onclick="quickSelectStation('${st.id}')">
+              ${isAvail ? "Book Slot" : "Occupied"}
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function populateStationSelect() {
+      const sel = $("bookStationSelect");
+      const cur = sel.value;
+      sel.innerHTML = "";
+
+      stations.forEach(st => {
+        const opt = document.createElement("option");
+        opt.value = st.id;
+        opt.textContent = `${st.id} - ${st.location} (${st.type}) [${st.rate}]`;
+        if (st.status !== "Available") opt.textContent += ` (${st.status})`;
+        sel.appendChild(opt);
+      });
+
+      if (cur && stations.some(s => s.id === cur)) sel.value = cur;
+    }
+
+    function quickSelectStation(stId) {
+      const sel = $("bookStationSelect");
+      sel.value = stId;
+      updateBookingCalculation();
+      sel.scrollIntoView({ behavior: "smooth", block: "center" });
+      showAlert(`Selected ${stId}. Confirm parameters below.`, "info");
+    }
+
+    function updateBookingCalculation() {
+      const stId = $("bookStationSelect").value;
+      const st = stations.find(s => s.id === stId) || stations[0];
+      const modelEl = $("bookVehicleModel");
+      const cap = Number(modelEl.selectedOptions[0]?.dataset.cap || 40);
+      const boostPercent = Number($("bookChargeTarget").value || 60);
+
+      if (!st) return;
+
+      const rateVal = parseTariff(st.rate);
+      const speedKw = st.speedKw || 50;
+
+      const kwhNeeded = (cap * (boostPercent / 100));
+      const durationMins = Math.round((kwhNeeded / speedKw) * 60) + 5; // buffer
+      const totalCostNum = kwhNeeded * rateVal;
+
+      $("sumSpeed").textContent = st.type;
+      $("sumKwh").textContent = `${kwhNeeded.toFixed(1)} kWh`;
+      $("sumDuration").textContent = `${durationMins} mins`;
+      $("sumCost").textContent = formatINR(totalCostNum);
+    }
+
+    function handleUserBooking(e) {
+      e.preventDefault();
+      const stId = $("bookStationSelect").value;
+      const st = stations.find(s => s.id === stId);
+      const model = $("bookVehicleModel").value;
+      const plate = $("bookPlateNumber").value.trim().toUpperCase();
+      const dt = $("bookDateTime").value;
+      const costStr = $("sumCost").textContent;
+      const kwhVal = parseFloat($("sumKwh").textContent) || 24;
+
+      if (!st) {
+        showAlert("Invalid station selection.", "danger");
+        return;
+      }
+
+      // Check slot conflict within a 45-min interval
+      const requestedMs = new Date(dt).getTime();
+      const conflict = bookings.some(b => {
+        if (b.stationId === stId && (b.status === "Confirmed" || b.status === "Completed")) {
+          const bMs = new Date(b.dateTime).getTime();
+          return Math.abs(bMs - requestedMs) < (45 * 60 * 1000);
+        }
+        return false;
+      });
+
+      if (conflict) {
+        showAlert("Slot conflict: This bay is already reserved around that time. Please pick another time or station.", "danger");
+        return;
+      }
+
+      const bookingId = "EV-BKG-" + Math.floor(10000 + Math.random() * 90000);
+
+      // Create new booking object with Pending payment status
+      const newBooking = {
+        id: bookingId,
+        userEmail: currentUser.email,
+        userName: currentUser.fullName,
+        stationId: st.id,
+        stationLocation: st.location,
+        stationType: st.type,
+        vehicleModel: model,
+        plateNumber: plate,
+        dateTime: dt,
+        cost: costStr,
+        kwh: kwhVal,
+        status: "Confirmed",
+        paymentStatus: "Pending", // Trigger payment checkout
+        createdTime: new Date().toISOString()
+      };
+
+      bookings.unshift(newBooking);
+
+      // Trigger automatic station occupancy if reserved for the immediate hour
+      const nowMs = Date.now();
+      if (Math.abs(requestedMs - nowMs) < 60 * 60 * 1000) {
+        st.status = "Occupied";
+      }
+
+      syncState();
+      renderUserBookings();
+
+      // Launch payment checkout modal immediately
+      initiatePaymentCheckout(newBooking.id);
+    }
+
+    /* =========================================================
+       USER PAYMENT MANAGEMENT MODULE (Checkout, Methods, Simulation)
+    ========================================================= */
+    function initiatePaymentCheckout(bookingId) {
+      const b = bookings.find(x => x.id === bookingId);
+      if (!b) return;
+
+      pendingCheckoutBooking = b;
+
+      $("payModalBookingId").textContent = b.id;
+      $("payModalStation").textContent = `${b.stationId} (${b.stationLocation})`;
+      $("payModalPlate").textContent = `${b.plateNumber} (${b.vehicleModel})`;
+      $("payModalAmount").textContent = b.cost;
+
+      selectPaymentMethod("UPI");
+
+      const modal = $("paymentCheckoutModal");
+      modal.style.display = "flex";
+      void modal.offsetWidth;
+      modal.classList.add("open");
+    }
+
+    function closePaymentModal() {
+      const modal = $("paymentCheckoutModal");
+      modal.classList.remove("open");
+      setTimeout(() => modal.style.display = "none", 300);
+    }
+
+    function selectPaymentMethod(mode) {
+      selectedPaymentMode = mode;
+      ["payMethodUPI", "payMethodDebit", "payMethodCredit", "payMethodCash"].forEach(id => {
+        $(id).classList.remove("active");
+      });
+
+      $("methodViewUPI").style.display = "none";
+      $("methodViewCard").style.display = "none";
+      $("methodViewCash").style.display = "none";
+
+      if (mode === "UPI") {
+        $("payMethodUPI").classList.add("active");
+        $("methodViewUPI").style.display = "block";
+      } else if (mode === "Debit Card" || mode === "Credit Card") {
+        $(mode === "Debit Card" ? "payMethodDebit" : "payMethodCredit").classList.add("active");
+        $("methodViewCard").style.display = "block";
+      } else if (mode === "Cash at Station") {
+        $("payMethodCash").classList.add("active");
+        $("methodViewCash").style.display = "block";
+      }
+    }
+
+    function processPaymentSimulation() {
+      if (!pendingCheckoutBooking) return;
+
+      const payBtn = $("confirmPayBtn");
+      const originalText = payBtn.innerHTML;
+      payBtn.disabled = true;
+      payBtn.innerHTML = `<span class="processing-pulse"></span> Verifying ${selectedPaymentMode}...`;
+
+      setTimeout(() => {
+        payBtn.disabled = false;
+        payBtn.innerHTML = originalText;
+
+        const rawAmount = parseFloat(pendingCheckoutBooking.cost.replace(/[^0-9.]/g, "")) || 0;
+        const txnId = "TXN-" + Math.floor(100000 + Math.random() * 900000);
+        const dtNow = new Date();
+        const dateStr = dtNow.getFullYear() + "-" +
+          String(dtNow.getMonth() + 1).padStart(2, '0') + "-" +
+          String(dtNow.getDate()).padStart(2, '0') + " " +
+          String(dtNow.getHours()).padStart(2, '0') + ":" +
+          String(dtNow.getMinutes()).padStart(2, '0');
+
+        let refStr = "";
+        if (selectedPaymentMode === "UPI") refStr = `UPI/${txnId}/${$("payUpiId").value.trim()}`;
+        else if (selectedPaymentMode.includes("Card")) refStr = `${selectedPaymentMode.toUpperCase()}/•••` + $("payCardNum").value.slice(-4);
+        else refStr = "CASH/STATION-COUNTER";
+
+        // Create transaction entry
+        const newPayment = {
+          txnId: txnId,
+          bookingId: pendingCheckoutBooking.id,
+          userEmail: pendingCheckoutBooking.userEmail,
+          userName: pendingCheckoutBooking.userName,
+          stationId: pendingCheckoutBooking.stationId,
+          stationLocation: pendingCheckoutBooking.stationLocation,
+          amount: rawAmount,
+          amountFormatted: formatINR(rawAmount),
+          paymentMethod: selectedPaymentMode,
+          dateTime: dateStr,
+          status: "Paid",
+          reference: refStr
+        };
+
+        payments.unshift(newPayment);
+
+        // Update booking state
+        pendingCheckoutBooking.paymentStatus = "Paid";
+        syncState();
+
+        closePaymentModal();
+        showAlert(`Payment of ${formatINR(rawAmount)} via ${selectedPaymentMode} completed successfully!`, "success");
+
+        renderUserBookings();
+        renderUserPaymentHistory();
+
+        // Show Tax Receipt Modal
+        openReceiptModal(newPayment, pendingCheckoutBooking);
+      }, 1200);
+    }
+
+    /* =========================================================
+       RECEIPT GENERATION & PRINT
+    ========================================================= */
+    function openReceiptModal(paymentObj, bookingObj) {
+      const b = bookingObj || bookings.find(x => x.id === paymentObj.bookingId) || {};
+      $("recTxnId").textContent = paymentObj.txnId;
+      $("recDate").textContent = paymentObj.dateTime;
+      $("recBookingId").textContent = paymentObj.bookingId;
+      $("recUserName").textContent = paymentObj.userName;
+      $("recStation").textContent = paymentObj.stationLocation;
+      $("recVehicle").textContent = `${b.vehicleModel || "EV"} (${b.plateNumber || "N/A"})`;
+      $("recSlotTime").textContent = (b.dateTime || "").replace("T", " ");
+      $("recPayMode").textContent = paymentObj.paymentMethod;
+      $("recPayStatusBadge").textContent = paymentObj.status.toUpperCase();
+      $("recPayStatusBadge").className = "badge " + statusBadgeClass(paymentObj.status);
+      $("recTotalAmount").textContent = paymentObj.amountFormatted;
+
+      const modal = $("receiptModal");
+      modal.style.display = "flex";
+      void modal.offsetWidth;
+      modal.classList.add("open");
+    }
+
+    function closeReceiptModal() {
+      const modal = $("receiptModal");
+      modal.classList.remove("open");
+      setTimeout(() => modal.style.display = "none", 300);
+    }
+
+    function printReceiptSlip() {
+      window.print();
+    }
+
+    function showReceiptForTxn(txnId) {
+      const p = payments.find(x => x.txnId === txnId);
+      if (!p) return;
+      const b = bookings.find(x => x.id === p.bookingId);
+      openReceiptModal(p, b);
+    }
+
+    /* =========================================================
+       USER BOOKINGS & PAYMENT HISTORY RENDERING
+    ========================================================= */
+    function renderUserBookings() {
+      const tbody = $("userBookingsTableBody");
+      const userList = bookings.filter(b => b.userEmail === currentUser?.email);
+      $("myBookingsBadge").textContent = userList.length;
+
+      tbody.innerHTML = "";
+
+      if (userList.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #64748b; padding: 2rem;">You have no active or previous slot reservations.</td></tr>`;
+        return;
+      }
+
+      userList.forEach(b => {
+        const tr = document.createElement("tr");
+        const isConfirmed = b.status === "Confirmed";
+        const isPaid = b.paymentStatus === "Paid";
+        tr.innerHTML = `
+          <td><strong style="font-family: monospace; color: var(--blue-600);">${esc(b.id)}</strong></td>
+          <td><strong>${esc(b.stationLocation)}</strong><br/><span style="font-size: 0.78rem; color: #64748b;">${esc(b.stationType)}</span></td>
+          <td>${esc(b.plateNumber)}<br/><span style="font-size: 0.78rem; color: #64748b;">${esc(b.vehicleModel)}</span></td>
+          <td>${esc(b.dateTime.replace("T", " "))}</td>
+          <td><strong style="color: var(--teal-600);">${esc(b.cost)}</strong></td>
+          <td><span class="badge ${statusBadgeClass(b.status)}">${esc(b.status)}</span></td>
+          <td><span class="badge ${statusBadgeClass(b.paymentStatus)}">${esc(b.paymentStatus)}</span></td>
+          <td>
+            <div style="display: flex; gap: 0.35rem; align-items: center;">
+              ${!isPaid && isConfirmed ? `<button class="btn btn-pay" onclick="initiatePaymentCheckout('${b.id}')">Pay Now</button>` : ""}
+              ${isConfirmed ? `<button class="btn btn-danger" onclick="cancelUserBooking('${b.id}')">Cancel</button>` : ""}
+              ${isPaid ? `<button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.78rem;" onclick="viewReceiptForBooking('${b.id}')">Receipt</button>` : ""}
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function viewReceiptForBooking(bId) {
+      const p = payments.find(x => x.bookingId === bId);
+      if (p) {
+        showReceiptForTxn(p.txnId);
+      } else {
+        showAlert("No payment transaction found for this booking.", "info");
+      }
+    }
+
+    function cancelUserBooking(bId) {
+      const b = bookings.find(x => x.id === bId);
+      if (!b) return;
+
+      b.status = "Cancelled";
+
+      // If user had paid, mark refund in payments
+      const relatedPay = payments.find(p => p.bookingId === bId && p.status === "Paid");
+      if (relatedPay) {
+        relatedPay.status = "Refunded";
+        b.paymentStatus = "Refunded";
+        showAlert(`Slot cancelled. ₹${relatedPay.amount.toFixed(2)} scheduled for automatic refund.`, "info");
+      } else {
+        b.paymentStatus = "Cancelled";
+        showAlert(`Booking ${bId} has been cancelled.`, "success");
+      }
+
+      const st = stations.find(s => s.id === b.stationId);
+      if (st && st.status === "Occupied") {
+        st.status = "Available";
+      }
+
+      syncState();
+      renderUserBookings();
+      renderUserPaymentHistory();
+      renderUserStationDirectory();
+      populateStationSelect();
+    }
+
+    function renderUserPaymentHistory() {
+      const tbody = $("userPaymentsTableBody");
+      const userPays = payments.filter(p => p.userEmail === currentUser?.email);
+      $("myPaymentsBadge").textContent = userPays.length;
+
+      tbody.innerHTML = "";
+
+      if (userPays.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #64748b; padding: 2rem;">No transaction records found.</td></tr>`;
+        return;
+      }
+
+      userPays.forEach(p => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong style="font-family: monospace; color: var(--navy-800);">${esc(p.txnId)}</strong></td>
+          <td><span style="font-family: monospace; color: var(--blue-600);">${esc(p.bookingId)}</span></td>
+          <td>${esc(p.dateTime)}</td>
+          <td>${esc(p.stationLocation)}</td>
+          <td><strong style="color: var(--teal-600);">${esc(p.amountFormatted)}</strong></td>
+          <td>${esc(p.paymentMethod)}</td>
+          <td><span class="badge ${statusBadgeClass(p.status)}">${esc(p.status)}</span></td>
+          <td>
+            <button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.78rem;" onclick="showReceiptForTxn('${p.txnId}')">View Invoice</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function handleProfileUpdate(e) {
+      e.preventDefault();
+      if (!currentUser) return;
+      currentUser.fullName = $("profName").value.trim();
+      currentUser.phone = $("profPhone").value.trim();
+      currentUser.defaultVehicle = $("profVehicle").value.trim();
+
+      const idx = users.findIndex(u => u.email === currentUser.email);
+      if (idx > -1) users[idx] = { ...currentUser };
+
+      syncState();
+      updateNavbar();
+      $("userGreeting").textContent = `Welcome back, ${currentUser.fullName}`;
+      showAlert("Driver profile details saved successfully.", "success");
+    }
+
+    /* =========================================================
+       ADMIN DASHBOARD LOGIC
+    ========================================================= */
+    function renderAdminDashboard() {
+      renderAdminOverview();
+      renderAdminStations();
+      renderAdminBookingsTable();
+      renderAdminPaymentsTable();
+      renderAnalyticsCharts();
+      generateSelectedReport();
+    }
+
+    function switchAdminSubTab(tab) {
+      $("admTabOverview").classList.toggle("active", tab === "overview");
+      $("admTabStations").classList.toggle("active", tab === "stations");
+      $("admTabBookings").classList.toggle("active", tab === "bookings");
+      $("admTabPayments").classList.toggle("active", tab === "payments");
+      $("admTabReports").classList.toggle("active", tab === "reports");
+      $("admTabForecasting").classList.toggle("active", tab === "forecasting");
+
+      $("adminOverviewSubtab").style.display = tab === "overview" ? "block" : "none";
+      $("adminStationsSubtab").style.display = tab === "stations" ? "block" : "none";
+      $("adminBookingsSubtab").style.display = tab === "bookings" ? "block" : "none";
+      $("adminPaymentsSubtab").style.display = tab === "payments" ? "block" : "none";
+      $("adminReportsSubtab").style.display = tab === "reports" ? "block" : "none";
+      $("adminForecastingSubtab").style.display = tab === "forecasting" ? "block" : "none";
+
+      if (tab === "overview") renderAdminOverview();
+      if (tab === "stations") renderAdminStations();
+      if (tab === "bookings") renderAdminBookingsTable();
+      if (tab === "payments") renderAdminPaymentsTable();
+      if (tab === "reports") {
+        renderAnalyticsCharts();
+        generateSelectedReport();
+      }
+    }
+
+    function renderAdminOverview() {
+      const total = stations.length;
+      const avail = stations.filter(s => s.status === "Available").length;
+      const completedCount = bookings.filter(b => b.status === "Completed").length;
+
+      // Revenue from SUCCESSFUL (Paid) payments only
+      const totalRev = payments
+        .filter(p => p.status === "Paid")
+        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+
+      const pendingRev = bookings
+        .filter(b => b.status === "Confirmed" && b.paymentStatus === "Pending")
+        .reduce((sum, b) => sum + (parseFloat(b.cost.replace(/[^0-9.]/g, "")) || 0), 0);
+
+      $("admTotalStations").textContent = total;
+      $("admAvailStations").textContent = `${avail} / ${total}`;
+      $("admTotalBookings").textContent = bookings.length;
+      $("admCompletedSub").textContent = `${completedCount} Completed`;
+      $("admTotalRevenue").textContent = formatINR(totalRev);
+      $("admPendingRevenue").textContent = formatINR(pendingRev);
+
+      const tbody = $("adminSummaryTableBody");
+      tbody.innerHTML = "";
+      stations.forEach(st => {
+        const tr = document.createElement("tr");
+        tr.dataset.status = st.status;
+        const bkgCount = bookings.filter(b => b.stationId === st.id).length;
+        const utilPercent = Math.min(100, bkgCount * 25);
+        tr.innerHTML = `
+          <td><strong>${esc(st.id)}</strong></td>
+          <td>${esc(st.location)}</td>
+          <td>${esc(st.type)}</td>
+          <td><strong style="color: var(--teal-600);">${esc(st.rate)}</strong></td>
+          <td><span class="badge ${statusBadgeClass(st.status)}">${esc(st.status)}</span></td>
+          <td>${utilPercent}% Grid Load</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderAdminStations() {
+      const tbody = $("adminFullStationTableBody");
+      tbody.innerHTML = "";
+
+      stations.forEach((st, idx) => {
+        const tr = document.createElement("tr");
+        tr.dataset.status = st.status;
+        tr.innerHTML = `
+          <td><strong>${esc(st.id)}</strong></td>
+          <td>${esc(st.location)}</td>
+          <td>${esc(st.type)}</td>
+          <td><strong style="color: var(--teal-600);">${esc(st.rate)}</strong></td>
+          <td><span class="badge ${statusBadgeClass(st.status)}">${esc(st.status)}</span></td>
+          <td>
+            <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+              <button class="btn btn-action" onclick="openAdminTariffModal(${idx})">Edit Tariff (₹)</button>
+              <button class="btn btn-outline" style="padding: 0.35rem 0.65rem; font-size: 0.78rem;" onclick="toggleAdminStationStatus(${idx})">Status</button>
+              <button class="btn btn-danger" onclick="deleteAdminStation(${idx})">Remove</button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function handleAdminAddStation(e) {
+      e.preventDefault();
+      const id = $("admStationId").value.trim().toUpperCase();
+      const loc = $("admStationLoc").value.trim();
+      const type = $("admStationType").value;
+      const rateVal = parseFloat($("admStationRate").value);
+
+      if (stations.some(s => s.id.toUpperCase() === id)) {
+        showAlert(`Station ID '${id}' is already registered.`, "danger");
+        return;
+      }
+
+      const speedKw = type.includes("150kW") ? 150 : (type.includes("50kW") ? 50 : 22);
+
+      stations.push({
+        id: id,
+        location: loc,
+        type: type,
+        rate: `₹${rateVal.toFixed(2)}/kWh`,
+        status: "Available",
+        speedKw: speedKw
+      });
+
+      syncState();
+      renderAdminStations();
+      renderAdminOverview();
+      $("adminAddStationForm").reset();
+      showAlert(`Station '${id}' deployed with tariff ₹${rateVal.toFixed(2)}/kWh!`, "success");
+    }
+
+    function openAdminTariffModal(idx) {
+      const st = stations[idx];
+      if (!st) return;
+      $("editTariffStationId").value = st.id;
+      $("editTariffStationName").value = `${st.id} - ${st.location}`;
+      $("editTariffRateInput").value = parseTariff(st.rate);
+
+      const modal = $("adminEditTariffModal");
+      modal.style.display = "flex";
+      void modal.offsetWidth;
+      modal.classList.add("open");
+    }
+
+    function closeAdminTariffModal() {
+      const modal = $("adminEditTariffModal");
+      modal.classList.remove("open");
+      setTimeout(() => modal.style.display = "none", 300);
+    }
+
+    function saveAdminTariffEdit(e) {
+      if (e) e.preventDefault();
+      const id = $("editTariffStationId").value;
+      const newRate = parseFloat($("editTariffRateInput").value);
+
+      if (isNaN(newRate) || newRate <= 0) {
+        showAlert("Please enter a valid numeric tariff rate.", "danger");
+        return;
+      }
+
+      const st = stations.find(s => s.id === id);
+      if (st) {
+        st.rate = `₹${newRate.toFixed(2)}/kWh`;
+        syncState();
+        closeAdminTariffModal();
+        renderAdminStations();
+        renderAdminOverview();
+        showAlert(`Tariff for ${st.id} updated to ₹${newRate.toFixed(2)}/kWh. Driver cost calculations refreshed.`, "success");
+      }
+    }
+
+    function toggleAdminStationStatus(idx) {
+      const st = stations[idx];
+      if (!st) return;
+      if (st.status === "Available") st.status = "Occupied";
+      else if (st.status === "Occupied") st.status = "Maintenance";
+      else st.status = "Available";
+
+      syncState();
+      renderAdminStations();
+      renderAdminOverview();
+      showAlert(`Station ${st.id} status changed to ${st.status}.`, "success");
+    }
+
+    function deleteAdminStation(idx) {
+      const st = stations[idx];
+      if (!st) return;
+
+      const hasActive = bookings.some(b => b.stationId === st.id && b.status === "Confirmed");
+      if (hasActive) {
+        showAlert(`Cannot remove ${st.id}: active reservations exist for this port.`, "danger");
+        return;
+      }
+
+      stations.splice(idx, 1);
+      syncState();
+      renderAdminStations();
+      renderAdminOverview();
+      showAlert(`Station ${st.id} decommissioned.`, "success");
+    }
+
+    function renderAdminBookingsTable() {
+      const tbody = $("adminBookingsTableBody");
+      const q = ($("adminBookingSearch")?.value || "").toLowerCase();
+      const statusFilter = $("adminBookingFilterStatus")?.value || "ALL";
+
+      tbody.innerHTML = "";
+
+      const filtered = bookings.filter(b => {
+        const matchesQ = b.id.toLowerCase().includes(q) ||
+          b.userEmail.toLowerCase().includes(q) ||
+          b.userName.toLowerCase().includes(q) ||
+          b.stationLocation.toLowerCase().includes(q) ||
+          b.plateNumber.toLowerCase().includes(q);
+        const matchesStatus = statusFilter === "ALL" || b.status === statusFilter;
+        return matchesQ && matchesStatus;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #64748b; padding: 2rem;">No reservations match the query.</td></tr>`;
+        return;
+      }
+
+      filtered.forEach(b => {
+        const tr = document.createElement("tr");
+        const isConfirmed = b.status === "Confirmed";
+        tr.innerHTML = `
+          <td><strong style="font-family: monospace; color: var(--blue-600);">${esc(b.id)}</strong></td>
+          <td><strong>${esc(b.userName)}</strong><br/><span style="font-size: 0.78rem; color: #64748b;">${esc(b.userEmail)}</span></td>
+          <td>${esc(b.stationLocation)}</td>
+          <td>${esc(b.plateNumber)} (${esc(b.vehicleModel)})</td>
+          <td>${esc(b.dateTime.replace("T", " "))}</td>
+          <td><strong style="color: var(--teal-600);">${esc(b.cost)}</strong></td>
+          <td><span class="badge ${statusBadgeClass(b.status)}">${esc(b.status)}</span></td>
+          <td><span class="badge ${statusBadgeClass(b.paymentStatus)}">${esc(b.paymentStatus)}</span></td>
+          <td>
+            ${isConfirmed ? `
+              <div style="display: flex; gap: 0.35rem;">
+                <button class="btn btn-action" onclick="adminCompleteBooking('${b.id}')">Complete</button>
+                <button class="btn btn-danger" onclick="adminCancelBooking('${b.id}')">Cancel</button>
+              </div>
+            ` : `<span style="color: #94a3b8; font-size: 0.8rem;">—</span>`}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function adminCompleteBooking(bId) {
+      const b = bookings.find(x => x.id === bId);
+      if (!b) return;
+      b.status = "Completed";
+
+      const st = stations.find(s => s.id === b.stationId);
+      if (st && st.status === "Occupied") st.status = "Available";
+
+      syncState();
+      renderAdminBookingsTable();
+      renderAdminOverview();
+      renderAnalyticsCharts();
+      generateSelectedReport();
+      showAlert(`Booking ${bId} marked completed. Charging port freed.`, "success");
+    }
+
+    function adminCancelBooking(bId) {
+      const b = bookings.find(x => x.id === bId);
+      if (!b) return;
+      b.status = "Cancelled";
+
+      const relatedPay = payments.find(p => p.bookingId === bId && p.status === "Paid");
+      if (relatedPay) {
+        relatedPay.status = "Refunded";
+        b.paymentStatus = "Refunded";
+      }
+
+      const st = stations.find(s => s.id === b.stationId);
+      if (st && st.status === "Occupied") st.status = "Available";
+
+      syncState();
+      renderAdminBookingsTable();
+      renderAdminOverview();
+      renderAdminPaymentsTable();
+      renderAnalyticsCharts();
+      generateSelectedReport();
+      showAlert(`Administrator cancelled reservation ${bId}.`, "success");
+    }
+
+    /* =========================================================
+       ADMIN PAYMENT MANAGEMENT MODULE
+    ========================================================= */
+    function renderAdminPaymentsTable() {
+      const totalRev = payments.filter(p => p.status === "Paid").reduce((s, p) => s + p.amount, 0);
+      const pendingRev = bookings.filter(b => b.status === "Confirmed" && b.paymentStatus === "Pending")
+        .reduce((s, b) => s + (parseFloat(b.cost.replace(/[^0-9.]/g, "")) || 0), 0);
+      const failedCount = payments.filter(p => p.status === "Failed").length;
+      const refundedTotal = payments.filter(p => p.status === "Refunded").reduce((s, p) => s + p.amount, 0);
+
+      $("admPayTotalRev").textContent = formatINR(totalRev);
+      $("admPayPendingRev").textContent = formatINR(pendingRev);
+      $("admPayFailedCount").textContent = failedCount;
+      $("admPayRefundedAmount").textContent = formatINR(refundedTotal);
+
+      const tbody = $("adminPaymentsTableBody");
+      const q = ($("adminPaySearch")?.value || "").toLowerCase();
+      const statusFilter = $("adminPayStatusFilter")?.value || "ALL";
+      const methodFilter = $("adminPayMethodFilter")?.value || "ALL";
+
+      tbody.innerHTML = "";
+
+      const filtered = payments.filter(p => {
+        const matchesQ = p.txnId.toLowerCase().includes(q) ||
+          p.userEmail.toLowerCase().includes(q) ||
+          p.userName.toLowerCase().includes(q) ||
+          p.bookingId.toLowerCase().includes(q) ||
+          p.stationLocation.toLowerCase().includes(q);
+        const matchesStatus = statusFilter === "ALL" || p.status === statusFilter;
+        const matchesMethod = methodFilter === "ALL" || p.paymentMethod === methodFilter;
+        return matchesQ && matchesStatus && matchesMethod;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #64748b; padding: 2rem;">No transaction records match the criteria.</td></tr>`;
+        return;
+      }
+
+      filtered.forEach(p => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong style="font-family: monospace; color: var(--navy-900);">${esc(p.txnId)}</strong></td>
+          <td><strong>${esc(p.userName)}</strong><br/><span style="font-size: 0.78rem; color: #64748b;">${esc(p.userEmail)}</span></td>
+          <td><span style="font-family: monospace; color: var(--blue-600);">${esc(p.bookingId)}</span></td>
+          <td>${esc(p.stationLocation)}</td>
+          <td><strong style="color: var(--teal-600);">${esc(p.amountFormatted)}</strong></td>
+          <td>${esc(p.paymentMethod)}</td>
+          <td>${esc(p.dateTime)}</td>
+          <td><span class="badge ${statusBadgeClass(p.status)}">${esc(p.status)}</span></td>
+          <td>
+            <div style="display: flex; gap: 0.35rem;">
+              <button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.78rem;" onclick="openAdminTxnModal('${p.txnId}')">Inspect</button>
+              <button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.78rem;" onclick="showReceiptForTxn('${p.txnId}')">Receipt</button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function openAdminTxnModal(txnId) {
+      const p = payments.find(x => x.txnId === txnId);
+      if (!p) return;
+      activeInspectedTxn = p;
+
+      $("adminTxnDetailId").textContent = p.txnId;
+      $("adminTxnDetailBooking").textContent = p.bookingId;
+      $("adminTxnDetailUser").textContent = `${p.userName} (${p.userEmail})`;
+      $("adminTxnDetailStation").textContent = p.stationLocation;
+      $("adminTxnDetailMethod").textContent = `${p.paymentMethod} [${p.reference}]`;
+      $("adminTxnDetailAmount").textContent = p.amountFormatted;
+      $("adminUpdateTxnStatus").value = p.status;
+
+      const modal = $("adminTxnModal");
+      modal.style.display = "flex";
+      void modal.offsetWidth;
+      modal.classList.add("open");
+    }
+
+    function closeAdminTxnModal() {
+      const modal = $("adminTxnModal");
+      modal.classList.remove("open");
+      setTimeout(() => modal.style.display = "none", 300);
+    }
+
+    function saveAdminTxnStatus() {
+      if (!activeInspectedTxn) return;
+      const newStatus = $("adminUpdateTxnStatus").value;
+      activeInspectedTxn.status = newStatus;
+
+      // Sync booking payment status
+      const b = bookings.find(x => x.id === activeInspectedTxn.bookingId);
+      if (b) {
+        b.paymentStatus = newStatus;
+      }
+
+      syncState();
+      closeAdminTxnModal();
+      renderAdminPaymentsTable();
+      renderAdminOverview();
+      renderAnalyticsCharts();
+      generateSelectedReport();
+      showAlert(`Transaction ${activeInspectedTxn.txnId} status updated to ${newStatus}.`, "success");
+    }
+
+    function exportPaymentsCSV() {
+      let csv = "Transaction ID,Booking ID,User Name,User Email,Station,Amount,Payment Method,Date,Status,Reference\n";
+      payments.forEach(p => {
+        csv += `"${p.txnId}","${p.bookingId}","${p.userName}","${p.userEmail}","${p.stationLocation}","${p.amount}","${p.paymentMethod}","${p.dateTime}","${p.status}","${p.reference}"\n`;
+      });
+      downloadFile(csv, "SmartEV_Payments_Report.csv", "text/csv;charset=utf-8;");
+    }
+
+    /* =========================================================
+       REPORTING & ANALYTICS MODULE (7 Reports + Charts)
+    ========================================================= */
+    function renderAnalyticsCharts() {
+      renderRevenueLineChart();
+      renderPaymentDoughnutChart();
+      renderStationBarChart();
+      renderStationUtilizationList();
+    }
+
+    function renderRevenueLineChart() {
+      const host = $("revenueChartContainer");
+      if (!host) return;
+
+      // Gather last 5 payments
+      const paidList = payments.filter(p => p.status === "Paid");
+      if (paidList.length === 0) {
+        host.innerHTML = `<span style="color: #94a3b8; font-size: 0.85rem;">No realized revenue data available yet.</span>`;
+        return;
+      }
+
+      // Build data points
+      let cum = 0;
+      const pts = paidList.slice(-6).map((p, i) => {
+        cum += p.amount;
+        return { label: p.dateTime.slice(5, 10), val: cum };
+      });
+
+      const maxVal = Math.max(...pts.map(d => d.val), 1000);
+      const w = 320, h = 180, pad = 35;
+
+      const coords = pts.map((d, i) => {
+        const x = pad + (i / Math.max(1, pts.length - 1)) * (w - 2 * pad);
+        const y = h - pad - (d.val / maxVal) * (h - 2 * pad);
+        return { x, y, label: d.label, val: d.val };
+      });
+
+      let pathD = coords.reduce((acc, c, i) => acc + (i === 0 ? `M ${c.x} ${c.y}` : ` L ${c.x} ${c.y}`), "");
+      let areaD = pathD + ` L ${coords[coords.length-1].x} ${h - pad} L ${coords[0].x} ${h - pad} Z`;
+
+      let svg = `
+        <svg viewBox="0 0 ${w} ${h}" class="svg-chart">
+          <defs>
+            <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.4"/>
+              <stop offset="100%" stop-color="#0284c7" stop-opacity="0.0"/>
+            </linearGradient>
+          </defs>
+          <line x1="${pad}" y1="${h-pad}" x2="${w-pad}" y2="${h-pad}" stroke="#cbd5e1" stroke-width="1"/>
+          <line x1="${pad}" y1="${pad}" x2="${pad}" y2="${h-pad}" stroke="#cbd5e1" stroke-width="1"/>
+          <path d="${areaD}" fill="url(#areaGrad)"/>
+          <path d="${pathD}" fill="none" stroke="#0284c7" stroke-width="3"/>
+          ${coords.map(c => `
+            <circle cx="${c.x}" cy="${c.y}" r="4" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
+            <text x="${c.x}" y="${h - 15}" font-size="9" text-anchor="middle" fill="#64748b">${c.label}</text>
+            <text x="${c.x}" y="${c.y - 8}" font-size="9" font-weight="bold" text-anchor="middle" fill="#081529">₹${Math.round(c.val)}</text>
+          `).join('')}
+        </svg>
+      `;
+      host.innerHTML = svg;
+    }
+
+    function renderPaymentDoughnutChart() {
+      const host = $("paymentDoughnutContainer");
+      if (!host) return;
+
+      const counts = {
+        Paid: payments.filter(p => p.status === "Paid").length,
+        Pending: payments.filter(p => p.status === "Pending").length,
+        Failed: payments.filter(p => p.status === "Failed").length,
+        Refunded: payments.filter(p => p.status === "Refunded").length
+      };
+
+      const total = Object.values(counts).reduce((a, b) => a + b, 0) || 1;
+      const colors = { Paid: "#10b981", Pending: "#f59e0b", Failed: "#ef4444", Refunded: "#64748b" };
+
+      let curAngle = 0;
+      const paths = [];
+
+      Object.entries(counts).forEach(([status, count]) => {
+        if (count === 0) return;
+        const angle = (count / total) * 360;
+        const startRad = (curAngle - 90) * Math.PI / 180;
+        const endRad = (curAngle + angle - 90) * Math.PI / 180;
+        curAngle += angle;
+
+        const x1 = 100 + 70 * Math.cos(startRad);
+        const y1 = 100 + 70 * Math.sin(startRad);
+        const x2 = 100 + 70 * Math.cos(endRad);
+        const y2 = 100 + 70 * Math.sin(endRad);
+
+        const x3 = 100 + 45 * Math.cos(endRad);
+        const y3 = 100 + 45 * Math.sin(endRad);
+        const x4 = 100 + 45 * Math.cos(startRad);
+        const y4 = 100 + 45 * Math.sin(startRad);
+
+        const large = angle > 180 ? 1 : 0;
+        const d = `M ${x1} ${y1} A 70 70 0 ${large} 1 ${x2} ${y2} L ${x3} ${y3} A 45 45 0 ${large} 0 ${x4} ${y4} Z`;
+        paths.push(`<path d="${d}" fill="${colors[status]}" data-toggle="tooltip"><title>${status}: ${count}</title></path>`);
+      });
+
+      const legend = Object.entries(counts).map(([st, c]) => `
+        <div style="display:flex; align-items:center; gap:0.4rem; font-size:0.75rem;">
+          <span style="width:10px; height:10px; border-radius:50%; background:${colors[st]};"></span>
+          <span>${st}: <strong>${c}</strong></span>
+        </div>
+      `).join('');
+
+      host.innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-around; width:100%;">
+          <svg viewBox="0 0 200 200" style="width:150px; height:150px;">
+            ${paths.join('')}
+            <circle cx="100" cy="100" r="40" fill="#fff"/>
+            <text x="100" y="104" font-size="11" font-weight="bold" text-anchor="middle" fill="#0c2038">${total} Txns</text>
+          </svg>
+          <div style="display:flex; flex-direction:column; gap:0.4rem;">
+            ${legend}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStationBarChart() {
+      const host = $("stationBarContainer");
+      if (!host) return;
+
+      const stationStats = stations.map(st => {
+        const count = bookings.filter(b => b.stationId === st.id).length;
+        return { id: st.id, count };
+      });
+
+      const maxCount = Math.max(...stationStats.map(s => s.count), 4);
+      const w = 320, h = 180, pad = 30;
+      const barW = (w - pad * 2) / stationStats.length - 12;
+
+      let svg = `
+        <svg viewBox="0 0 ${w} ${h}" class="svg-chart">
+          <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" stroke="#cbd5e1" stroke-width="1"/>
+          ${stationStats.map((s, i) => {
+            const barH = (s.count / maxCount) * (h - 2 * pad);
+            const x = pad + i * ((w - 2 * pad) / stationStats.length) + 6;
+            const y = h - pad - barH;
+            return `
+              <rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="4" fill="url(#barGrad${i})"/>
+              <defs>
+                <linearGradient id="barGrad${i}" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#22d3ee"/>
+                  <stop offset="100%" stop-color="#0284c7"/>
+                </linearGradient>
+              </defs>
+              <text x="${x + barW/2}" y="${y - 4}" font-size="9" font-weight="bold" text-anchor="middle" fill="#0369a1">${s.count}</text>
+              <text x="${x + barW/2}" y="${h - 12}" font-size="8" text-anchor="middle" fill="#64748b">${s.id}</text>
+            `;
+          }).join('')}
+        </svg>
+      `;
+      host.innerHTML = svg;
+    }
+
+    function renderStationUtilizationList() {
+      const host = $("stationUtilizationList");
+      if (!host) return;
+
+      host.innerHTML = stations.map(st => {
+        const bkgCount = bookings.filter(b => b.stationId === st.id).length;
+        const pct = Math.min(100, Math.round((bkgCount / Math.max(1, bookings.length)) * 100)) || (st.status === 'Occupied' ? 65 : 20);
+        return `
+          <div class="utilization-bar-container">
+            <div class="utilization-meta">
+              <span>${esc(st.id)} - ${esc(st.location.split('-')[0])}</span>
+              <span style="color: var(--teal-600);">${pct}% utilized</span>
+            </div>
+            <div class="util-track">
+              <div class="util-fill" style="width: ${pct}%;"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* =========================================================
+       7 CONFIGURED REPORTS GENERATOR
+    ========================================================= */
+    let currentReportRows = [];
+    let currentReportColumns = [];
+
+    function generateSelectedReport() {
+      const reportCat = $("reportCategorySelect").value;
+      const startDt = $("reportStartDate").value;
+      const endDt = $("reportEndDate").value;
+      const keyword = ($("reportSearchKeyword")?.value || "").toLowerCase();
+
+      const thead = $("generatedReportThead");
+      const tbody = $("generatedReportTbody");
+      const metricsBox = $("reportSummaryMetrics");
+
+      // Filter bookings by date
+      let filteredB = bookings.filter(b => {
+        const bDate = b.dateTime.slice(0, 10);
+        if (startDt && bDate < startDt) return false;
+        if (endDt && bDate > endDt) return false;
+        return true;
+      });
+
+      // Filter payments by date
+      let filteredP = payments.filter(p => {
+        const pDate = p.dateTime.slice(0, 10);
+        if (startDt && pDate < startDt) return false;
+        if (endDt && pDate > endDt) return false;
+        return true;
+      });
+
+      currentReportRows = [];
+      let cols = [];
+      let summaryHtml = "";
+
+      if (reportCat === "1") {
+        // Daily Booking Report
+        $("reportTitleText").textContent = "1. Daily Booking Activity Report";
+        $("reportSubText").textContent = "Consolidated log of slot reservations indexed by calendar day.";
+        cols = ["Date", "Booking ID", "Driver", "Station", "Vehicle Reg", "Slot Time", "Status", "Tariff Cost (₹)"];
+
+        filteredB.forEach(b => {
+          if (keyword && !JSON.stringify(b).toLowerCase().includes(keyword)) return;
+          currentReportRows.push([
+            b.dateTime.slice(0, 10), b.id, b.userName, b.stationId, b.plateNumber, b.dateTime.replace("T", " "), b.status, b.cost
+          ]);
+        });
+        const totalCost = filteredB.reduce((s, b) => s + (parseFloat(b.cost.replace(/[^0-9.]/g, "")) || 0), 0);
+        summaryHtml = `<span>Total Bookings: <strong>${currentReportRows.length}</strong></span><span>Gross Value: <strong>${formatINR(totalCost)}</strong></span>`;
+      }
+      else if (reportCat === "2") {
+        // Weekly Booking Report
+        $("reportTitleText").textContent = "2. Weekly Booking Consolidation Report";
+        $("reportSubText").textContent = "Aggregated weekly charging metrics and demand distribution.";
+        cols = ["Calendar Week", "Total Bookings", "Completed Sessions", "Cancelled Bookings", "Total Energy (kWh)", "Revenue Booked (₹)"];
+
+        const weekly = {};
+        filteredB.forEach(b => {
+          const d = new Date(b.dateTime);
+          const weekKey = `Week ${Math.ceil(d.getDate() / 7)} (${d.toLocaleString('default', { month: 'short' })} ${d.getFullYear()})`;
+          if (!weekly[weekKey]) weekly[weekKey] = { total: 0, completed: 0, cancelled: 0, kwh: 0, rev: 0 };
+          weekly[weekKey].total++;
+          if (b.status === "Completed") weekly[weekKey].completed++;
+          if (b.status === "Cancelled") weekly[weekKey].cancelled++;
+          weekly[weekKey].kwh += Number(b.kwh) || 24;
+          weekly[weekKey].rev += parseFloat(b.cost.replace(/[^0-9.]/g, "")) || 0;
+        });
+
+        Object.entries(weekly).forEach(([wk, data]) => {
+          if (keyword && !wk.toLowerCase().includes(keyword)) return;
+          currentReportRows.push([wk, data.total, data.completed, data.cancelled, `${data.kwh.toFixed(1)} kWh`, formatINR(data.rev)]);
+        });
+        summaryHtml = `<span>Active Weeks: <strong>${currentReportRows.length}</strong></span>`;
+      }
+      else if (reportCat === "3") {
+        // Monthly Booking Report
+        $("reportTitleText").textContent = "3. Monthly Booking & Utilization Report";
+        $("reportSubText").textContent = "Full-month cycle overview of reservations across all bays.";
+        cols = ["Month", "Total Slots Booked", "Unique Drivers", "Completed Sessions", "Gross Billed (₹)"];
+
+        const monthly = {};
+        filteredB.forEach(b => {
+          const mKey = b.dateTime.slice(0, 7);
+          if (!monthly[mKey]) monthly[mKey] = { total: 0, drivers: new Set(), comp: 0, rev: 0 };
+          monthly[mKey].total++;
+          monthly[mKey].drivers.add(b.userEmail);
+          if (b.status === "Completed") monthly[mKey].comp++;
+          monthly[mKey].rev += parseFloat(b.cost.replace(/[^0-9.]/g, "")) || 0;
+        });
+
+        Object.entries(monthly).forEach(([m, d]) => {
+          if (keyword && !m.includes(keyword)) return;
+          currentReportRows.push([m, d.total, d.drivers.size, d.comp, formatINR(d.rev)]);
+        });
+        summaryHtml = `<span>Months Audited: <strong>${currentReportRows.length}</strong></span>`;
+      }
+      else if (reportCat === "4") {
+        // Payment and Revenue Report
+        $("reportTitleText").textContent = "4. Payment and Revenue Settlement Report";
+        $("reportSubText").textContent = "Reconciliation audit of electronic UPI, Card, and Cash transactions.";
+        cols = ["Txn ID", "Booking ID", "Driver Name", "Station Node", "Payment Method", "Amount (₹)", "Status", "Timestamp"];
+
+        let totalCollected = 0;
+        filteredP.forEach(p => {
+          if (keyword && !JSON.stringify(p).toLowerCase().includes(keyword)) return;
+          if (p.status === "Paid") totalCollected += p.amount;
+          currentReportRows.push([
+            p.txnId, p.bookingId, p.userName, p.stationLocation, p.paymentMethod, p.amountFormatted, p.status, p.dateTime
+          ]);
+        });
+        summaryHtml = `<span>Total Transactions: <strong>${currentReportRows.length}</strong></span><span>Collected Revenue: <strong style="color:var(--teal-600);">${formatINR(totalCollected)}</strong></span>`;
+      }
+      else if (reportCat === "5") {
+        // Station Performance Report
+        $("reportTitleText").textContent = "5. Charging Station Performance Report";
+        $("reportSubText").textContent = "Hardware node efficiency, total load handled, and realized income.";
+        cols = ["Station ID", "Location", "Charger Speed", "Tariff (₹/kWh)", "Operational Status", "Total Bookings", "Realized Revenue (₹)"];
+
+        stations.forEach(st => {
+          if (keyword && !JSON.stringify(st).toLowerCase().includes(keyword)) return;
+          const stBookings = filteredB.filter(b => b.stationId === st.id);
+          const stPaid = filteredP.filter(p => p.stationId === st.id && p.status === "Paid");
+          const rev = stPaid.reduce((s, p) => s + p.amount, 0);
+          currentReportRows.push([
+            st.id, st.location, st.type, st.rate, st.status, stBookings.length, formatINR(rev)
+          ]);
+        });
+        summaryHtml = `<span>Deployed Nodes: <strong>${stations.length}</strong></span>`;
+      }
+      else if (reportCat === "6") {
+        // Energy Consumption Report
+        $("reportTitleText").textContent = "6. Grid Energy Consumption Report";
+        $("reportSubText").textContent = "Estimated kilowatt-hour (kWh) delivery per charging session.";
+        cols = ["Booking Ref", "Station Bay", "EV Model", "Battery Boost", "Est. Energy Consumed", "Tariff (₹/kWh)", "Session Cost (₹)"];
+
+        let totalKwh = 0;
+        filteredB.forEach(b => {
+          if (keyword && !JSON.stringify(b).toLowerCase().includes(keyword)) return;
+          const st = stations.find(s => s.id === b.stationId);
+          const rate = st ? st.rate : "₹18.00/kWh";
+          const kwhVal = Number(b.kwh) || 24.5;
+          totalKwh += kwhVal;
+          currentReportRows.push([
+            b.id, b.stationId, b.vehicleModel, "Boost 60%", `${kwhVal.toFixed(1)} kWh`, rate, b.cost
+          ]);
+        });
+        summaryHtml = `<span>Total Energy Delivered: <strong>${totalKwh.toFixed(1)} kWh</strong></span>`;
+      }
+      else if (reportCat === "7") {
+        // User Booking Activity Report
+        $("reportTitleText").textContent = "7. User Booking & Account Activity Report";
+        $("reportSubText").textContent = "Driver registration metrics, frequency of charges, and spending patterns.";
+        cols = ["Driver Name", "Email Address", "Phone", "Default EV", "Reservations Count", "Total Spent (₹)"];
+
+        users.forEach(u => {
+          if (keyword && !JSON.stringify(u).toLowerCase().includes(keyword)) return;
+          const uBookings = filteredB.filter(b => b.userEmail.toLowerCase() === u.email.toLowerCase());
+          const uSpent = filteredP.filter(p => p.userEmail.toLowerCase() === u.email.toLowerCase() && p.status === "Paid")
+            .reduce((s, p) => s + p.amount, 0);
+          currentReportRows.push([
+            u.fullName, u.email, u.phone || "N/A", u.defaultVehicle || "N/A", uBookings.length, formatINR(uSpent)
+          ]);
+        });
+        summaryHtml = `<span>Registered Drivers: <strong>${users.length}</strong></span>`;
+      }
+
+      currentReportColumns = cols;
+      metricsBox.innerHTML = summaryHtml;
+
+      // Render Table
+      thead.innerHTML = `<tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr>`;
+      tbody.innerHTML = "";
+
+      if (currentReportRows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${cols.length}" style="text-align: center; color: #64748b; padding: 2rem;">No entries found matching filters.</td></tr>`;
+        return;
+      }
+
+      currentReportRows.forEach(row => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = row.map((cell, idx) => {
+          if (typeof cell === "string" && (cell === "Paid" || cell === "Confirmed" || cell === "Completed" || cell === "Available")) {
+            return `<td><span class="badge ${statusBadgeClass(cell)}">${esc(cell)}</span></td>`;
+          }
+          if (typeof cell === "string" && (cell === "Cancelled" || cell === "Failed" || cell === "Maintenance")) {
+            return `<td><span class="badge ${statusBadgeClass(cell)}">${esc(cell)}</span></td>`;
+          }
+          if (idx === 0) return `<td><strong>${esc(cell)}</strong></td>`;
+          return `<td>${esc(cell)}</td>`;
+        }).join('');
+        tbody.appendChild(tr);
+      });
+    }
+
+    function exportCurrentReportCSV() {
+      if (currentReportRows.length === 0) {
+        showAlert("No report data available to export.", "danger");
+        return;
+      }
+      let csv = currentReportColumns.map(c => `"${c}"`).join(",") + "\n";
+      currentReportRows.forEach(r => {
+        csv += r.map(val => `"${String(val).replace(/"/g, '""')}"`).join(",") + "\n";
+      });
+      const title = $("reportTitleText").textContent.replace(/[^a-zA-Z0-9]/g, "_");
+      downloadFile(csv, `${title}.csv`, "text/csv;charset=utf-8;");
+    }
+
+    function printReportTable() {
+      window.print();
+    }
+
+    function downloadFile(content, fileName, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    /* =========================================================
+       HERO PARTICLES & GLOBAL EFFECTS
+    ========================================================= */
+    function spawnHeroParticles() {
+      const host = $("heroParticles");
+      if (!host) return;
+      const count = window.innerWidth < 600 ? 10 : 18;
+      for (let i = 0; i < count; i++) {
+        const s = document.createElement("span");
+        const sz = 2 + Math.random() * 3;
+        s.style.setProperty("--x", (Math.random() * 100).toFixed(1) + "%");
+        s.style.setProperty("--s", sz.toFixed(1) + "px");
+        s.style.setProperty("--dur", (7 + Math.random() * 8).toFixed(1) + "s");
+        s.style.setProperty("--delay", (-Math.random() * 14).toFixed(1) + "s");
+        s.style.setProperty("--drift", ((Math.random() - 0.5) * 70).toFixed(0) + "px");
+        host.appendChild(s);
+      }
+    }
+
+    document.addEventListener("click", e => {
+      const btn = e.target.closest(".btn");
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const r = document.createElement("span");
+      r.className = "ripple";
+      const sz = Math.max(rect.width, rect.height) * 2;
+      r.style.width = r.style.height = sz + "px";
+      r.style.left = (e.clientX - rect.left - sz / 2) + "px";
+      r.style.top = (e.clientY - rect.top - sz / 2) + "px";
+      btn.appendChild(r);
+      r.addEventListener("animationend", () => r.remove());
+    });
+
+    window.addEventListener("scroll", () => {
+      const y = window.scrollY || document.documentElement.scrollTop;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      $("mainNav").classList.toggle("scrolled", y > 15);
+      $("scrollProgress").style.transform = `scaleX(${max > 0 ? Math.min(1, y / max) : 0})`;
+    }, { passive: true });
+
+    window.addEventListener("load", () => {
+      spawnHeroParticles();
+      setTimeout(() => {
+        document.body.classList.add("loaded");
+        const loader = $("pageLoader");
+        if (loader) {
+          loader.classList.add("hide");
+          setTimeout(() => loader.remove(), 700);
+        }
+      }, 500);
+
+      // Session Restore
+      if (currentRole === "admin") {
+        switchView("adminDashboardView");
+      } else if (currentRole === "user" && currentUser) {
+        switchView("userDashboardView");
+      } else {
+        switchView("welcomeView");
+      }
+    });
+  </script>
+</body>
+</html>
